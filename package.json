@@ -8,14 +8,16 @@
     "dev": "vite",
     "build": "vite build",
     "q": "node q.js",
-    "check": "tsc --noEmit",
-    "lint": "oxlint src",
-    "fmt": "oxfmt src",
+    "check": "relay-compiler --validate && tsc --noEmit",
+    "lint": "oxlint --ignore-pattern \"**/__generated__/**\" src",
+    "fmt": "oxfmt --ignore-path .prettierignore src",
     "gate": "bun run check && bun run lint && bun run test && bun run build",
     "dispatchd": "node daemon.js dispatchd",
     "merged": "node daemon.js merged",
     "server": "node server.js",
-    "boardd": "node daemon.js boardd"
+    "boardd": "node daemon.js boardd",
+    "relay": "relay-compiler",
+    "import:roche": "node import-roche.js"
   },
   "repository": {
     "type": "git",
@@ -31,10 +33,13 @@
   "homepage": "https://github.com/JUSTIVE/loafer#readme",
   "dependencies": {
     "cmdk": "^1.1.1",
+    "graphql": "16",
     "lucide-react": "^1.94.0",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-relay": "^21.0.1",
+    "relay-runtime": "^21.0.1",
     "vite": "^8.4.4"
   },
   "devDependencies": {
@@ -43,10 +48,13 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/react-relay": "^18.2.1",
+    "@types/relay-runtime": "^20.1.1",
     "@vitejs/plugin-react": "^6.3.1",
     "happy-dom": "^21.0.4",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
+    "relay-compiler": "^21.0.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

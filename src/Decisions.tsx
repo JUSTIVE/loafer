@@ -22,6 +22,8 @@ export function Decisions({
     [focus, setFocus] = useState(initial);
   const needle = q.trim().toLowerCase();
   const decisions = tickets.filter((t) => t.kind === "결정");
+  const options=[...new Set(decisions.flatMap(scopes))]
+  const selected=options.length>1&&options.includes(scope)?scope:"전체"
   function jump(id: number) {
     change("원장");
     choose("전체");
@@ -63,7 +65,7 @@ export function Decisions({
   const rows = decisions
     .filter(
       (d) =>
-        (scope === "전체" || scopes(d).includes(scope)) &&
+        (selected === "전체" || scopes(d).includes(selected)) &&
         [uid(d.id), d.title, d.quote, d.note, d.supersedes, ...refs(d).map((t) => lf(t.id))]
           .join(" ")
           .toLowerCase()
@@ -126,7 +128,7 @@ export function Decisions({
   return (
     <div className="ledger">
       <div className="line">
-        {["원장", "스펙 사양서"].map((m) => (
+        {(parts.length?["원장", "스펙 사양서"]:["원장"]).map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => change(m)}>
             {m}
           </button>
@@ -145,23 +147,7 @@ export function Decisions({
       </div>
       {mode === "원장" ? (
         <>
-          <div className="line">
-            {[
-              ...new Set([
-                "전체",
-                "common",
-                "art",
-                "sound",
-                "design",
-                "dev",
-                ...decisions.flatMap(scopes),
-              ]),
-            ].map((s) => (
-              <button key={s} aria-pressed={scope === s} onClick={() => choose(s)}>
-                {s}
-              </button>
-            ))}
-          </div>
+          {options.length>1&&<div className="line">{["전체",...options].map(s=><button key={s} aria-pressed={selected===s} onClick={()=>choose(s)}>{s}</button>)}</div>}
           {!rows.length && <p>맞는 결정이 없습니다.</p>}
           {rows.filter((t) => !t.compressed).map(row)}
           {!!packed.length && (

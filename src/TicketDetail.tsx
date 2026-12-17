@@ -4,7 +4,7 @@ import type { Ticket } from "./main";
 import { labels } from "../model";
 import { uid } from "./Decisions";
 type Row = Ticket & { id: number };
-const lf = (id: number) => "LF-" + String(id).padStart(3, "0");
+
 export function TicketDetail({
   t,
   list,
@@ -20,6 +20,7 @@ export function TicketDetail({
   decision: (id: number) => void;
   edit: () => void;
 }) {
+  const lf=(id:number)=>list.find(x=>x.id===id)?.code||"#"+id;
   const [log, setLog] = useState("");
   const [loading, busy] = useState(false);
   async function load() {
@@ -35,7 +36,7 @@ export function TicketDetail({
   }
   function rich(text: string) {
     return text
-      .split(/(LF-\d+|U-\d+|#[0-9]+|`[^`]+`|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g)
+      .split(/([A-Z]+-\d+|#[0-9]+|`[^`]+`|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g)
       .map((part, i) => {
         if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
         if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
@@ -45,8 +46,8 @@ export function TicketDetail({
               {part}
             </a>
           );
-        const x = list.find((x) => x.id === Number(part.replace(/^(LF-|U-|#)/, "")));
-        if (!x || !/^(LF-|U-|#)\d+$/.test(part)) return part;
+        const x = list.find(x=>x.code===part||(!t.imported&&x.id===Number(part.replace(/^([A-Z]+-|#)/, ""))));
+        if (!x || !/^([A-Z]+-|#)\d+$/.test(part)) return part;
         return (
           <button
             key={i}
@@ -114,10 +115,10 @@ export function TicketDetail({
           </code>
         )}
         {t.arch && <span>검토 {t.arch === "approved" ? "승인" : "대기"}</span>}
-        <button className="detail-edit" disabled={t.managed} onClick={edit}>
+        {!t.imported&&<button className="detail-edit" disabled={t.managed} onClick={edit}>
           <Pencil />
           편집
-        </button>
+        </button>}
         <button aria-label="닫기" onClick={close}>
           <X />
         </button>

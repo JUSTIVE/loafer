@@ -1,3 +1,5 @@
+import {RelayEnvironmentProvider} from "react-relay"
+import {useBoard,saveTicket,control,environment,imported} from "./relay"
 import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
@@ -23,7 +25,7 @@ import {
   ArrowRight,
   Bot,
   X,
-  SlidersHorizontal,
+
   Command,
   Sun,
   Moon,
@@ -41,7 +43,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
 });
-export type Ticket = {
+export type Ticket = {code?:string;imported?:boolean;
   fileDeps?: number[];
   events?: { time: number; text: string }[];
   priority?: number;
@@ -85,25 +87,6 @@ export type Ticket = {
   menu?: boolean;
   name?: string;
 };
-type Service = {
-  online: boolean;
-  paused: boolean;
-  autoMerge?: boolean;
-  max?: number;
-  slots?: number;
-  unavailable?: string;
-  lastRun?: number;
-  error?: string;
-  base?: string;
-};
-type Board = {
-  spec?: string;
-  services?: Record<"dispatchd" | "merged", Service>;
-  tickets: (Ticket & { id: number })[];
-  menus: { name: string; area: string }[];
-  rev: number;
-  name: string;
-};
 const icons = [Clock3, Vote, CircleDashed, CircleDot, Ban, GitPullRequest, CircleCheck, CircleX];
 const colors = [
   "light-dark(#74798a, #b0b7c6)",
@@ -133,7 +116,7 @@ const blank = {
   auto: true,
 };
 function App() {
-  const [live, connected] = useState(true);
+  const {b,live,hasRoche}=useBoard()
   const [detail, inspect] = useState<number>();
   const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
@@ -146,27 +129,11 @@ function App() {
     localStorage.setItem("loafer-theme", next);
     setDark(!dark);
   }
-  const [b, set] = useState<Board>(),
-    [v, view] = useState(3),
+  const [v, view] = useState(3),
     [q, search] = useState(""),
-    [filter, select] = useState(""),
+
     [edit, open] = useState<Ticket | null>(null),
     [err, error] = useState("");
-  useEffect(() => {
-    const stream = new EventSource("/api/events");
-    stream.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      set(data);
-      open((prev) =>
-        prev?.managed
-          ? { ...(data.tickets.find((t: Ticket) => t.id === prev.id) || prev), rev: data.rev }
-          : prev,
-      );
-      connected(true);
-    };
-    stream.onerror = () => connected(false);
-    return () => stream.close();
-  }, []);
   const [palette, setPalette] = useState(false);
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -190,7 +157,7 @@ function App() {
 
     hide([]);
     view(index);
-    select("");
+
     search("");
   }
   function run(action: () => void) {
@@ -198,23 +165,25 @@ function App() {
     expand(false);
     action();
   }
-  if (!b) return live ? "불러오는 중…" : "로컬 서버 재연결 중…";
+
   const rev = b.rev;
   const l = b.tickets,
     menus = [...views, ...b.menus.map((m) => m.name)],
     area = b.menus[v - 4]?.area;
   const status = (t: Ticket) => t.column || t.status;
-  const selected = l.find((t) => t.id === detail);
+  const byId=new Map(l.map(t=>[t.id,t]))
+  const dependents=new Map<number,typeof l>()
+  for(const t of l)for(const id of t.deps){if(!dependents.has(id))dependents.set(id,[]);dependents.get(id)!.push(t)}
+  const selected=detail?byId.get(detail):undefined
   const queues = [...new Set(l.filter((t) => !area || t.area === area).map((t) => t.area))];
   const list = l.filter(
     (t) =>
       (v < 3 || !off.includes(t.area)) &&
       (!area || t.area === area) &&
       (v !== 1 || t.kind === "결정") &&
-      (!filter || status(t) === filter) &&
+
       (
-        "LF-" +
-        String(t.id).padStart(3, "0") +
+        t.code +
         " #" +
         t.id +
         " " +
@@ -257,13 +226,7 @@ function App() {
   async function toggle(service: string, paused?: boolean, max?: number) {
     error("");
     try {
-      const r = await fetch("/api/board", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, paused, max }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw Error(data.error);
+      await control(service,paused,max)
     } catch (e) {
       error(String(e));
     }
@@ -307,19 +270,8 @@ function App() {
   }
   async function save(t: Ticket) {
     try {
-      const r = await fetch("/api/board", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          rev: t.rev ?? rev,
-          [t.menu ? "menu" : "ticket"]: t,
-        }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw Error(data.error);
-      open(null);
-      error("");
-      if (t.menu) view(data.menus.length + 3);
+      const count=await saveTicket(t,t.rev??rev)
+      open(null);error("");if(count)view(count+3)
     } catch (e) {
       error(e instanceof Error ? e.message : String(e));
     }
@@ -340,8 +292,8 @@ function App() {
   function card(t: Ticket) {
     const s = status(t),
       why = t.error || (s === "blocked" ? t.blockedOn : s === "canceled" ? t.canceledOn : t.wait);
-    const deps = l.filter((x) => t.deps.includes(x.id));
-    const downstream = l.filter((x) => t.id && x.deps.includes(t.id));
+    const deps=t.deps.map(id=>byId.get(id)!).filter(Boolean);
+    const downstream=dependents.get(t.id!)||[];
     const since = t.gate?.start || t.queuedAt || t.startedAt;
     const elapsed = since
       ? Math.max(0, Math.floor(((t.mergedAt || Date.now()) - since) / 60000))
@@ -351,12 +303,12 @@ function App() {
       <button
         className="card ticket"
         key={t.id}
-        draggable={!t.managed}
+        draggable={!imported&&!t.managed}
         onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
         onClick={() => show(t)}
       >
         <small>
-          LF-{String(t.id).padStart(3, "0")}
+          {t.code}
           <code className={(t.priority ?? 9) <= 1 ? "urgent" : ""}>
             {priority(t.priority ?? 9)}
           </code>
@@ -386,13 +338,13 @@ function App() {
             <small title={deps.map((x) => x.title).join(", ")}>
               <GitFork />
               선행 {deps.filter((d) => d.status === "done").length}/{deps.length} ·{" "}
-              {deps.map((x) => "#" + x.id).join(", ")}
+              {deps.map((x) => x.code).join(", ")}
             </small>
           )}
           {downstream.length > 0 && (
             <small>
               <ArrowRight />
-              후속 {downstream.map((d) => "#" + d.id).join(", ")}
+              후속 {downstream.map((d) => d.code).join(", ")}
             </small>
           )}
           {t.mergeCommit && (
@@ -448,13 +400,13 @@ function App() {
       canceled: "취소 · 대체된 작업",
     };
     return (
-      <section
+      <section id={"lane-"+s}
         key={s}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           const t = l.find((x) => x.id === +e.dataTransfer.getData("text/plain"));
-          if (t && !t.managed) {
+          if (!imported&&t && !t.managed) {
             save({
               ...t,
               status: s,
@@ -469,12 +421,12 @@ function App() {
             {rows.length}
             {s === "running" && b?.services?.dispatchd.max ? " / " + b.services.dispatchd.max : ""}
           </small>
-          <button
+          {!imported&&<button
             aria-label={labels[s as keyof typeof labels] + " 추가"}
             onClick={() => add(s === "ready" ? "queued" : s)}
           >
             <Plus />
-          </button>
+          </button>}
         </h3>
         <small className="hint">{hints[s]}</small>
         {s === "merging"
@@ -563,7 +515,7 @@ function App() {
           <i>
             <Command />
           </i>
-          {b.name}
+          {hasRoche?<select aria-label="프로젝트 선택" value={imported?"roche":"local"} onChange={e=>location.assign(e.target.value==="roche"?"/?project=roche":"/")}><option value="local">{imported?"Loafer":b.name}</option><option value="roche">Roche</option></select>:b.name}
           <button
             className="menu-toggle"
             aria-label="메인 메뉴"
@@ -584,7 +536,7 @@ function App() {
         </button>
         <nav id="navigation" aria-label="메인 메뉴">
           {menus.map((name, i) => {
-            const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
+            if(imported&&i===1)return null; const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
             return (
               <button
                 key={i}
@@ -597,7 +549,7 @@ function App() {
               </button>
             );
           })}
-          <button
+          {!imported&&<button
             aria-label="메뉴 추가"
             onClick={() => {
               expand(false);
@@ -605,7 +557,7 @@ function App() {
             }}
           >
             <Plus /> 메뉴 추가
-          </button>
+          </button>}
         </nav>
         <button className="theme" onClick={toggleTheme}>
           {dark ? <Sun /> : <Moon />}
@@ -636,7 +588,7 @@ function App() {
               <Palette.Empty>검색 결과가 없습니다.</Palette.Empty>
               <Palette.Group heading="이동">
                 {menus.map((name, i) => {
-                  const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
+                  if(imported&&i===1)return null; const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
                   return (
                     <Palette.Item
                       key={i}
@@ -651,7 +603,7 @@ function App() {
                 })}
               </Palette.Group>
               <Palette.Group heading="명령">
-                <Palette.Item onSelect={() => run(() => add())}>
+                {!imported&&<><Palette.Item onSelect={() => run(() => add())}>
                   <Plus />
                   {v === 1 ? "새 결정" : "새 티켓"}
                 </Palette.Item>
@@ -661,7 +613,7 @@ function App() {
                   <Layers />
                   메뉴 추가
                 </Palette.Item>
-                <Palette.Item keywords={["테마 전환", "theme"]} onSelect={() => run(toggleTheme)}>
+                </>}<Palette.Item keywords={["테마 전환", "theme"]} onSelect={() => run(toggleTheme)}>
                   {dark ? <Sun /> : <Moon />}
                   {dark ? "라이트 테마" : "다크 테마"}
                 </Palette.Item>
@@ -670,11 +622,11 @@ function App() {
                 {l.map((t) => (
                   <Palette.Item
                     key={t.id}
-                    value={"LF-" + String(t.id).padStart(3, "0")}
+                    value={t.code}
                     keywords={["#" + t.id, t.title, t.area, t.note]}
                     onSelect={() => run(() => show(t))}
                   >
-                    <small>LF-{String(t.id).padStart(3, "0")}</small>
+                    <small>{t.code}</small>
                     {t.title}
                   </Palette.Item>
                 ))}
@@ -694,27 +646,12 @@ function App() {
                 <Search />
                 <input placeholder="티켓 검색" value={q} onChange={(e) => search(e.target.value)} />
               </div>
-              <div className="filter">
-                <SlidersHorizontal />
-                <select
-                  aria-label="상태 필터"
-                  value={filter}
-                  onChange={(e) => select(e.target.value)}
-                >
-                  <option value="">전체 상태</option>
-                  {keys.map((s) => (
-                    <option key={s} value={s}>
-                      {labels[s as keyof typeof labels]}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </>
           )}
-          <button className="primary" onClick={() => add()}>
+          {imported?<small>읽기 전용 · {new Date(b.importedAt!).toLocaleString("ko-KR")}</small>:<button className="primary" onClick={() => add()}>
             <Plus />
             {v === 1 ? "새 결정" : "새 티켓"}
-          </button>
+          </button>}
         </div>
         {!live && <p role="alert">로컬 서버 재연결 중 · 마지막 수신 상태입니다.</p>}
         {!edit && err && <p role="alert">{err}</p>}
@@ -734,8 +671,7 @@ function App() {
                   className="card"
                   key={s}
                   onClick={() => {
-                    select(s);
-                    view(3);
+                    navigate(3);requestAnimationFrame(()=>document.getElementById("lane-"+s)?.scrollIntoView({inline:"center",block:"nearest"}));
                   }}
                 >
                   {badge(s)}
@@ -743,7 +679,7 @@ function App() {
                 </button>
               ))}
             </div>
-            <h2>
+            {!imported&&<><h2>
               자동화 <small>프로젝트 전체</small>
             </h2>
             <div className="machines">
@@ -838,11 +774,11 @@ function App() {
                 </div>
               </>
             )}
-            <h2>바로 시작할 수 있는 작업</h2>
+            </>}<h2>바로 시작할 수 있는 작업</h2>
             <div className="grid">{group("ready").map(card)}</div>
           </>
         )}
-        {v === 1 && <Decisions spec={b.spec} tickets={l} show={show} initial={focus} />}
+        {v === 1 && <Decisions spec={b.spec??undefined} tickets={l} show={show} initial={focus} />}
         {v === 2 && (
           <>
             {list
@@ -855,7 +791,7 @@ function App() {
                       if (!x) return null;
                       return (
                         <button key={id} onClick={() => show(x)}>
-                          {badge(status(x))} #{id} {x.title}
+                          {badge(status(x))} {x.code} {x.title}
                         </button>
                       );
                     })}
@@ -880,7 +816,7 @@ function App() {
                 {name}
               </button>
             ))}
-            <button
+            {!imported&&<><button
               className="dispatch"
               disabled={!b.services?.dispatchd.online}
               onClick={() => toggle("dispatchd", !b.services?.dispatchd.paused)}
@@ -894,7 +830,7 @@ function App() {
                 : "오프라인"}{" "}
               · {running.length}/{max}
             </button>
-            {controls}
+            {controls}</>}
           </div>
         )}
         {v >= 3 && !b.services?.dispatchd.online && running.length > 0 && (
@@ -909,7 +845,7 @@ function App() {
         )}
         {v >= 3 && (
           <div className="board">
-            {columnOrder.filter((s) => !filter || s === filter).map(column)}
+            {columnOrder.map(column)}
           </div>
         )}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
@@ -967,7 +903,7 @@ function App() {
                   {field("status", "상태", "", {
                     ...Object.fromEntries(
                       keys
-                        .filter((s) => s !== "ready")
+                        .filter((s) => s !== "ready"&&(edit.kind!=="결정"||["done","canceled","queued"].includes(s)))
                         .map((s) => [s, labels[s as keyof typeof labels]]),
                     ),
                     queued: "대기 · 조건 충족 시 준비",
@@ -976,7 +912,7 @@ function App() {
                   {edit.kind === "결정" ? (
                     <>
                       {field("day", "결정일", "date")}
-                      {field("scopes", "범위 · common, art, sound, design, dev")}
+                      {field("scopes", "범위 · 쉼표로 구분")}
                       {field("quote", "원문", "textarea")}
                       {field("supersedes", "대체한 결정 번호 · U-0001")}
                       <label>
@@ -1032,7 +968,7 @@ function App() {
                         </label>
                       ))}
                   </details>
-                  {field("paths", "작업 경로 (쉼표로 구분)")}
+                  {edit.kind==="작업"&&field("paths", "작업 경로 (쉼표로 구분)")}
                   {edit.kind === "작업" && (
                     <label>
                       <input
@@ -1055,4 +991,4 @@ function App() {
     </>
   );
 }
-createRoot(document.querySelector("#root")!).render(<App />);
+createRoot(document.querySelector("#root")!).render(<RelayEnvironmentProvider environment={environment}><React.Suspense fallback="불러오는 중…"><App /></React.Suspense></RelayEnvironmentProvider>);

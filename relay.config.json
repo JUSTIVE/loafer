@@ -1,0 +1,1 @@
+{"noSourceControl":true,"src":"./src","schema":"./schema.graphql","language":"typescript","eagerEsModules":true,"noFutureProofEnums":true,"excludes":["**/node_modules/**","**/__generated__/**"]}

@@ -1,0 +1,118 @@
+interface Node { id: ID! }
+interface Ticket implements Node {
+ id: ID!
+ number: Int!
+ code: String!
+ title: String!
+ area: String!
+ priority: Int!
+ note: String!
+ dependencies: [Ticket!]!
+}
+type Task implements Node & Ticket {
+ id: ID!
+ number: Int!
+ code: String!
+ title: String!
+ area: String!
+ priority: Int!
+ note: String!
+ dependencies: [Ticket!]!
+ phase: TaskPhase!
+ paths: [String!]!
+ fileDependencies: [Task!]!
+ references: [Decision!]!
+ agent: String
+ brief: String
+ archNote: String
+ mergeCondition: String
+ dispatch: Dispatch!
+ events: [Event!]!
+}
+enum Dispatch { AUTOMATIC MANUAL }
+type Event { time: Float! text: String! }
+type Decision implements Node & Ticket {
+ id: ID!
+ number: Int!
+ code: String!
+ title: String!
+ area: String!
+ priority: Int!
+ note: String!
+ dependencies: [Ticket!]!
+ resolution: Resolution!
+ scopes: [String!]!
+ quote: String
+ compressed: Boolean!
+ replaces: [Decision!]!
+}
+union Resolution = PendingDecision | ResolvedDecision | WithdrawnDecision
+type PendingDecision { reason: String! }
+type ResolvedDecision { summary: String! day: String }
+type WithdrawnDecision { reason: String! }
+union TaskPhase = Waiting | Ready | Reviewing | Running | Blocked | ManualMerge | MergeQueued | Verifying | Verified | Integrating | Completed | Merged | Canceled
+type Waiting { reason: String! }
+type Ready { dispatchHold: String }
+type Reviewing { reason: String! }
+type Running { worker: Worker }
+type Worker { startedAt: Float! worktree: String }
+type Blocked { reason: String! }
+type ManualMerge { message: String! }
+type MergeQueued { candidate: Candidate! }
+type Verifying { candidate: Candidate! slot: Int! step: String! startedAt: Float! }
+type Verified { candidate: Candidate! tree: String! }
+type Integrating { candidate: Candidate! commit: String! }
+type Candidate { branch: String! head: String! worktree: String queuedAt: Float! position: Int message: String! }
+type Completed { result: String }
+type Merged { commit: String! mergedAt: Float! startedAt: Float! branch: String! worktree: String result: String }
+type Canceled { reason: String! }
+type ImportedTicket implements Ticket & Node {
+ id: ID!
+ number: Int!
+ code: String!
+ title: String!
+ area: String!
+ priority: Int!
+ note: String!
+ dependencies: [Ticket!]!
+ stage: ImportedStage!
+ paths: [String!]!
+ fileDependencies: [ImportedTicket!]!
+ agent: String
+ brief: String
+ result: String
+ reason: String
+ archNote: String
+ mergeCondition: String
+ decisionRef: String
+ worktree: String
+}
+enum ImportedStage { queued ready arch running merging blocked done canceled }
+type Menu implements Node { id: ID! name: String! area: String! }
+type Service { online: Boolean! paused: Boolean! max: Int! slots: Int autoMerge: Boolean! lastRun: Float error: String base: String unavailable: String }
+type Services { dispatchd: Service! merged: Service! }
+type Project implements Node { id: ID! name: String! rev: Int! importedAt: Float spec: String menus: [Menu!]! services: Services tickets: [Ticket!]! }
+enum ProjectKey { LOCAL ROCHE }
+type Query { project(key: ProjectKey!): Project! node(id: ID!): Node hasRoche: Boolean! }
+type Subscription { projectChanged: Project! }
+enum ActiveAction { QUEUE REQUEST_REVIEW START SUBMIT }
+input TaskChange @oneOf { move: ActiveAction block: String cancel: String complete: String }
+enum DecisionAction { OPEN RESOLVE WITHDRAW }
+input TaskInput {
+ id: ID title: String! area: String! note: String! priority: Int!
+ dependencies: [Int!]! paths: [String!]! references: [Int!]! dispatch: Dispatch!
+ change: TaskChange! agent: String brief: String archNote: String mergeCondition: String
+}
+input DecisionInput {
+ id: ID title: String! area: String! note: String! priority: Int! dependencies: [Int!]!
+ action: DecisionAction! scopes: [String!]! quote: String day: String compressed: Boolean! replaces: [Int!]!
+}
+input MenuInput { name: String! area: String! }
+enum ServiceName { dispatchd merged }
+type Mutation {
+ saveTask(rev: Int!, input: TaskInput!): Project!
+ saveDecision(rev: Int!, input: DecisionInput!): Project!
+ addMenu(rev: Int!, input: MenuInput!): Project!
+ setPaused(service: ServiceName!, paused: Boolean!): Project!
+ setWorkerLimit(max: Int!): Project!
+}

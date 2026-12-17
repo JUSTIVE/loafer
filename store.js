@@ -1,40 +1,16 @@
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync } from "node:fs";
-import { validate, reason } from "./model.js";
-const db = new DatabaseSync(process.env.LOAFER_DB || ".loafer.db");
-db.exec(
-  "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS board (id INTEGER PRIMARY KEY,data TEXT)",
-);
-const seed = JSON.parse(readFileSync("project.json"));
-seed.tickets = seed.tickets.map((t, i) => ({
-  id: i + 1,
-  status: "queued",
-  kind: "작업",
-  area: "기획",
-  deps: [],
-  note: "",
-  paths: "",
-  ...t,
-  auto: t.kind !== "결정" && (t.auto ?? true),
-}));
-seed.rev = 0;
-db.prepare("INSERT OR IGNORE INTO board VALUES(1,?)").run(JSON.stringify(seed));
-export const read = () => JSON.parse(db.prepare("SELECT data FROM board").get().data);
-export function update(fn, rev) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const b = read();
-    if (rev != null && rev !== b.rev) throw Error("변경 사항이 있습니다. 새로고침해 주세요.");
-    fn(b);
-    validate(b.tickets);
-    b.rev++;
-    db.prepare("UPDATE board SET data=?").run(JSON.stringify(b));
-    db.exec("COMMIT");
-    return b;
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
+import {reason} from "./model.js"
+import {load,persist,transaction} from "./database.js"
+export const read=()=>transaction(load)
+export function update(fn,rev){
+ return transaction(()=>{
+ const before=load()
+ if(rev!=null&&rev!==before.rev)throw Error("변경 사항이 있습니다. 새로고침해 주세요.")
+ const board=structuredClone(before)
+ fn(board)
+ board.rev++
+ persist(board,before)
+ return load()
+ },true)
 }
 export function save({ ticket, menu, rev }) {
   return update((b) => {
@@ -45,6 +21,7 @@ export function save({ ticket, menu, rev }) {
     }
     const l = b.tickets;
     const old = l.find((x) => x.id === ticket.id);
+    if(ticket.id!=null&&!old)throw Error("없는 티켓입니다")
     if (old?.managed) throw Error("자동화 처리 중입니다");
     const { title, kind, area, status, paths, deps, note, auto } = ticket;
     if (
@@ -99,8 +76,17 @@ export function save({ ticket, menu, rev }) {
     if (status === "done" && deps.some((id) => l.find((x) => x.id === id)?.status !== "done"))
       throw Error("선행 작업이 남았습니다");
     if (!["", "pending", "approved"].includes(extra.arch)) throw Error("트랙 또는 검토 상태 오류");
-    if (old && old.kind === "결정" && kind !== "결정" && l.some((x) => x.deps.includes(old.id)))
-      throw Error("참조 중인 결정입니다");
+    if(kind==="결정"&&!["queued","done","canceled"].includes(status))throw Error("결정 상태 오류")
+    if(kind==="작업"&&extra.arch==="pending"&&["done","running","merging"].includes(status))throw Error("검토 대기 중입니다")
+    if(old?.status==="done"&&status!=="done"&&l.some(x=>x.deps.includes(old.id)&&["done","running","merging"].includes(x.status)))throw Error("진행 중이거나 완료된 후속 티켓이 있습니다")
+    if(old?.mergeCommit&&status!=="done")throw Error("병합 완료된 작업입니다")
+    for(const k of kind==="작업"?["decisionRef"]:["supersedes"]){
+      if(extra[k]&&!/^\s*U-\d+(?:[,\s]+U-\d+)*\s*$/.test(extra[k]))throw Error("결정 번호 형식 오류")
+      for(const ref of extra[k].match(/U-\d+/g)||[]){
+        const target=l.find(x=>x.id===Number(ref.slice(2))&&x.kind==="결정")
+        if(!target||target.id===t.id)throw Error("유효하지 않은 결정 참조")
+      }
+    }
     if (old) Object.assign(old, t, { error: status === "blocked" ? old.error : "" });
     else l.push(t);
   }, rev);

@@ -1,36 +1,9 @@
 // @vitest-environment happy-dom
+import {mockBoard} from "./fixtures"
 import { expect, test, vi } from "vitest";
 test("renders the four project views and opens ticket creation", async () => {
   document.body.innerHTML = '<div id="root"></div>';
-  vi.stubGlobal(
-    "EventSource",
-    class {
-      set onmessage(cb: (event: { data: string }) => void) {
-        cb({
-          data: JSON.stringify({
-            rev: 0,
-            name: "Loafer",
-            spec: "# Loafer 사양서\n## 규칙\n- U-0001 메뉴",
-            menus: [],
-            tickets: [
-              {
-                id: 1,
-                kind: "결정",
-                title: "메뉴 구성",
-                note: "메뉴",
-                area: "기획",
-                deps: [],
-                status: "done",
-                column: "done",
-                paths: "",
-              },
-            ],
-          }),
-        });
-      }
-      close() {}
-    },
-  );
+  mockBoard()
   await import("./main");
   await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("칸반"));
   expect(document.querySelector("nav")?.textContent).toBe("대시보드결정의존칸반 메뉴 추가");

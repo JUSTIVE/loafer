@@ -39,7 +39,7 @@ export function patch(id, changes) {
     Object.assign(ticket, changes);
     const text =
       changes.error || changes.mergeWait || changes.status || changes.worktree || "PR 확인";
-    ticket.events = [...(ticket.events || []), { time: Date.now(), text }].slice(-60);
+    ticket.events = [...(ticket.events || []), { time: Date.now(), text }];
   });
 }
 const block = (id, error) =>

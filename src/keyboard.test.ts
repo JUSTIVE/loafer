@@ -1,19 +1,10 @@
 // @vitest-environment happy-dom
+import {mockBoard} from "./fixtures"
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 beforeAll(async () => {
   document.body.innerHTML = '<div id="root"></div>';
-  vi.stubGlobal(
-    "EventSource",
-    class {
-      set onmessage(cb: (event: { data: string }) => void) {
-        cb({
-          data: JSON.stringify({ rev: 0, name: "Loafer", spec: "", menus: [], tickets: [] }),
-        });
-      }
-      close() {}
-    },
-  );
+  mockBoard()
   await import("./main");
   await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("칸반"));
 });

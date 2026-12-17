@@ -40,7 +40,6 @@ strong,
 small,
 footer,
 .search,
-.filter,
 .pair,
 .edge,
 h2 {
@@ -161,7 +160,6 @@ h3 small {
   font-size: 13px;
 }
 .search,
-.filter,
 .primary {
   height: 32px;
   border: 1px solid light-dark(#e3e4ea, #363944);

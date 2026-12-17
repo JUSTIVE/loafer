@@ -231,7 +231,7 @@ test("parallel gates use isolated slots and cumulative trees; upstream failure i
     writeFileSync(dir + "/seen", "");
     rows = result();
     assert.equal(rows[0].status, "blocked");
-    assert.equal(rows[1].gate, null);
+    assert.equal(rows[1].gate ?? null, null);
     assert.equal(rows[1].gateOrder, null);
   } finally {
     rmSync(dir, { recursive: true, force: true });
