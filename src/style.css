@@ -766,3 +766,39 @@ button:disabled {
     gap: 8px;
   }
 }
+@media (max-width: 480px) {
+  .board {
+    grid-auto-columns: calc(100% - 32px);
+    scroll-snap-type: x proximity;
+  }
+  .board section {
+    scroll-snap-align: start;
+  }
+  .board:has(> section:only-child) {
+    grid-auto-columns: 100%;
+  }
+  .board h3 button,
+  .board-controls button,
+  .board section > button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .board .ticket {
+    padding: 8px 9px;
+  }
+  .board .ticket b {
+    margin-block: 4px;
+  }
+  .board .ticket :is(small, footer, aside, code, small span),
+  .board .hint {
+    font-size: 12px;
+  }
+  .board .ticket-meta :is(small, footer) {
+    display: block;
+    max-width: 100%;
+  }
+  .board .ticket-meta svg {
+    vertical-align: -2px;
+    margin-right: 5px;
+  }
+}
