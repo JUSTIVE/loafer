@@ -2,11 +2,11 @@
   "slots": 4,
   "timeoutSeconds": 1800,
   "steps": [
-    {"name":"변경 검사","run":["git","diff","--check","HEAD^","HEAD"]},
-    {"name":"의존성 설치","run":["bun","install","--frozen-lockfile"]},
-    {"name":"타입 검사","run":["bun","run","check"]},
-    {"name":"린트","run":["bun","run","lint"]},
-    {"name":"테스트","run":["bun","run","test"]},
-    {"name":"빌드","run":["bun","run","build"]}
+    { "name": "변경 검사", "run": ["git", "diff", "--check", "HEAD^", "HEAD"] },
+    { "name": "의존성 설치", "run": ["bun", "install", "--frozen-lockfile"] },
+    { "name": "타입 검사", "run": ["bun", "run", "check"] },
+    { "name": "린트", "run": ["bun", "run", "lint"] },
+    { "name": "테스트", "run": ["bun", "run", "test"] },
+    { "name": "빌드", "run": ["bun", "run", "build"] }
   ]
 }

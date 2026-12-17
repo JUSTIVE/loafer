@@ -9,8 +9,13 @@ mkdirSync(root, { recursive: true });
 const cwd = mkdtempSync(root + "/lf-" + t.id + "-");
 const branch = "loafer/" + cwd.split("/").pop();
 const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
-execFileSync("git", ["fetch", "origin", base]);
-execFileSync("git", ["worktree", "add", "-b", branch, cwd, "FETCH_HEAD"]);
+execFileSync("git", [
+  "fetch",
+  "--no-tags",
+  "origin",
+  "+refs/heads/" + base + ":refs/remotes/origin/" + base,
+]);
+execFileSync("git", ["worktree", "add", "-b", branch, cwd, "refs/remotes/origin/" + base]);
 console.error("LOAFER_WORKTREE=" + cwd);
 const start = git("rev-parse", "HEAD").trim();
 execFileSync(
@@ -37,4 +42,6 @@ const files = git("diff", "--cached", "--no-renames", "--name-only", "-z")
 if (!files.length || files.some((f) => !allowed.some((p) => f === p || f.startsWith(p + "/"))))
   throw Error("Empty or out-of-scope changes");
 git("commit", "-m", "LF-" + t.id + " " + t.title);
-console.log(JSON.stringify({localBranch:branch,worktree:cwd,head:git("rev-parse","HEAD").trim()}))
+console.log(
+  JSON.stringify({ localBranch: branch, worktree: cwd, head: git("rev-parse", "HEAD").trim() }),
+);

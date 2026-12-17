@@ -1,0 +1,177 @@
+import { useState } from "react";
+import { X, Pencil } from "lucide-react";
+import type { Ticket } from "./main";
+import { labels } from "../model";
+import { uid } from "./Decisions";
+type Row = Ticket & { id: number };
+const lf = (id: number) => "LF-" + String(id).padStart(3, "0");
+export function TicketDetail({
+  t,
+  list,
+  close,
+  show,
+  decision,
+  edit,
+}: {
+  t: Row;
+  list: Row[];
+  close: () => void;
+  show: (t: Row) => void;
+  decision: (id: number) => void;
+  edit: () => void;
+}) {
+  const [log, setLog] = useState("");
+  const [loading, busy] = useState(false);
+  async function load() {
+    busy(true);
+    try {
+      const res = await fetch("/api/log/" + t.id);
+      setLog(res.ok ? await res.text() : "로그를 읽을 수 없습니다.");
+    } catch {
+      setLog("서버 연결 실패");
+    } finally {
+      busy(false);
+    }
+  }
+  function rich(text: string) {
+    return text
+      .split(/(LF-\d+|U-\d+|#[0-9]+|`[^`]+`|\*\*[^*]+\*\*|https?:\/\/[^\s]+)/g)
+      .map((part, i) => {
+        if (part.startsWith("`")) return <code key={i}>{part.slice(1, -1)}</code>;
+        if (part.startsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
+        if (/^https?:\/\//.test(part))
+          return (
+            <a key={i} target="_blank" rel="noreferrer" href={part}>
+              {part}
+            </a>
+          );
+        const x = list.find((x) => x.id === Number(part.replace(/^(LF-|U-|#)/, "")));
+        if (!x || !/^(LF-|U-|#)\d+$/.test(part)) return part;
+        return (
+          <button
+            key={i}
+            className="ref"
+            onClick={() => (part.startsWith("U-") ? decision(x.id) : show(x))}
+          >
+            {part}
+          </button>
+        );
+      });
+  }
+  const ids = (a: number[] = []) => a.map((id) => lf(id)).join(" ");
+  const fields = [
+    ["대기 사유", t.wait],
+    ["막힌 이유", t.error || t.blockedOn],
+    ["취소 사유", t.canceledOn],
+    ["선행 티켓", ids(t.deps)],
+    ["파일 대기", ids(t.fileDeps)],
+    ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
+    [
+      "쓰기 경로",
+      t.paths
+        .split(",")
+        .map((v) => v.trim())
+        .join("\n"),
+    ],
+    ["담당", t.agent || (t.startedAt ? "Codex" : "")],
+    ["PR", t.pr && "PR #" + t.pr],
+    ["병합", t.mergeWait],
+    ["작업 트리", t.worktree],
+    ["결과", t.result],
+    ["아키텍트 메모", t.archNote],
+    ["병합 조건", t.mergeCondition],
+    ["메모", t.note],
+    ["원문", t.quote],
+    [
+      "결정 참조",
+      [
+        t.decisionRef,
+        ...list.filter((x) => x.kind === "결정" && t.deps.includes(x.id)).map((x) => uid(x.id)),
+      ]
+        .filter(Boolean)
+        .join(" "),
+    ],
+  ];
+  return (
+    <dialog
+      className="ticket-detail"
+      aria-label="티켓 상세"
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      onCancel={close}
+    >
+      <div className="line">
+        <code>{lf(t.id)}</code>
+        <span>{t.area}</span>
+        <span>{labels[(t.column || t.status) as keyof typeof labels]}</span>
+        {t.priority != null && (
+          <code>
+            {t.priority <= -100
+              ? "px" + (t.priority < -100 ? "+" + (-100 - t.priority) : "")
+              : "p" + t.priority}
+          </code>
+        )}
+        {t.arch && <span>검토 {t.arch === "approved" ? "승인" : "대기"}</span>}
+        <button className="detail-edit" disabled={t.managed} onClick={edit}>
+          <Pencil />
+          편집
+        </button>
+        <button aria-label="닫기" onClick={close}>
+          <X />
+        </button>
+      </div>
+      <h2>{rich(t.title)}</h2>
+      {t.brief?.split(/(?=배경:|할 일:|범위 밖:|완료 조건:|참고:)/).map((part, i) => {
+        const heading = part.match(/^(배경|할 일|범위 밖|완료 조건|참고):/);
+        return (
+          <div key={i}>
+            <h4>{heading?.[1] || "설명"}</h4>
+            {part
+              .slice(heading?.[0].length || 0)
+              .trim()
+              .replace(/\s+(?=\(\d+\) )/g, "\n")
+              .split("\n")
+              .map((line, j) => (
+                <p key={j}>{rich(line.replace(/^[-•] /, "• "))}</p>
+              ))}
+          </div>
+        );
+      })}
+      {t.gate && (
+        <p>
+          {t.gate.slot && "슬롯 " + t.gate.slot + " · "}
+          {t.gate.step} {t.gate.start && new Date(t.gate.start).toLocaleString("ko-KR")}
+        </p>
+      )}
+      {t.events?.length ? (
+        <details>
+          <summary>자동 투입 · 병합 로그</summary>
+          {t.events.map((e, i) => (
+            <p key={i}>
+              {new Date(e.time).toLocaleString("ko-KR")} · {e.text}
+            </p>
+          ))}
+          <button onClick={load} disabled={loading}>
+            {loading ? "읽는 중…" : "워커 및 검증 로그 보기"}
+          </button>
+          {log && <pre>{log}</pre>}
+        </details>
+      ) : null}
+      <dl>
+        {fields.map(([name, value]) =>
+          value ? (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                {name === "PR" || name === "쓰기 경로" || name === "작업 트리"
+                  ? value
+                  : rich(String(value))}
+              </dd>
+            </div>
+          ) : null,
+        )}
+      </dl>
+    </dialog>
+  );
+}

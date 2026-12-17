@@ -39,8 +39,8 @@
       "deps": [4, 5],
       "auto": false
     },
-    { "title": "키보드 탐색 검증", "area": "접근성", "deps": [3] },
-    { "title": "모바일 카드 밀도 조정", "area": "디자인", "paths": "src/" },
+    { "title": "키보드 탐색 검증", "area": "접근성", "deps": [3], "paths": "src/keyboard.test.ts" },
+    { "title": "모바일 카드 밀도 조정", "area": "디자인", "paths": "src/style.css" },
     {
       "title": "첫 프로젝트 설정 가이드",
       "area": "문서",

@@ -1,8 +1,11 @@
+import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Folder,
+  UserRound,
   LayoutDashboard,
   GitFork,
   Columns3,
@@ -42,7 +45,8 @@ export type Ticket = {
   fileDeps?: number[];
   events?: { time: number; text: string }[];
   priority?: number;
-  track?: string;
+  gate?: { slot?: number; state: string; start?: number; step?: string };
+  gateOrder?: number;
   arch?: string;
   agent?: string;
   brief?: string;
@@ -85,6 +89,8 @@ type Service = {
   paused: boolean;
   autoMerge?: boolean;
   max?: number;
+  slots?: number;
+  unavailable?: string;
   lastRun?: number;
   error?: string;
   base?: string;
@@ -118,11 +124,11 @@ const blank = {
   status: "queued",
   note: "",
   paths: "",
-  auto: false,
+  auto: true,
 };
 function App() {
   const [live, connected] = useState(true);
-  const [track, chooseTrack] = useState("전체");
+  const [detail, inspect] = useState<number>();
   const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
   const [focus, focusDecision] = useState<number>();
@@ -160,6 +166,7 @@ function App() {
     function shortcut(e: KeyboardEvent) {
       if (
         edit ||
+        detail ||
         e.isComposing ||
         !(e.metaKey || e.ctrlKey) ||
         (e.code !== "KeyK" && e.key.toLowerCase() !== "k")
@@ -170,11 +177,11 @@ function App() {
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
-  }, [edit]);
+  }, [edit, detail]);
   function navigate(index: number) {
     expand(false);
     focusDecision(undefined);
-    chooseTrack("전체");
+
     hide([]);
     view(index);
     select("");
@@ -191,20 +198,11 @@ function App() {
     menus = [...views, ...b.menus.map((m) => m.name)],
     area = b.menus[v - 4]?.area;
   const status = (t: Ticket) => t.column || t.status;
-  const queues = [
-    ...new Set(
-      l
-        .filter(
-          (t) =>
-            (!area || t.area === area) && (track === "전체" || (t.track || "프로젝트") === track),
-        )
-        .map((t) => t.area),
-    ),
-  ];
+  const selected = l.find((t) => t.id === detail);
+  const queues = [...new Set(l.filter((t) => !area || t.area === area).map((t) => t.area))];
   const list = l.filter(
     (t) =>
-      (v < 3 ||
-        ((track === "전체" || (t.track || "프로젝트") === track) && !off.includes(t.area))) &&
+      (v < 3 || !off.includes(t.area)) &&
       (!area || t.area === area) &&
       (v !== 1 || t.kind === "결정") &&
       (!filter || status(t) === filter) &&
@@ -225,7 +223,15 @@ function App() {
   );
   const group = (s: string) => list.filter((t) => status(t) === s);
   const running = l.filter((t) => t.managed && t.status === "running");
-  const merging = l.filter((t) => t.managed && t.status === "merging");
+  const merging = l
+    .filter((t) => t.managed && t.status === "merging")
+    .sort(
+      (a, b) =>
+        (a.gateOrder ?? Infinity) - (b.gateOrder ?? Infinity) ||
+        (a.priority ?? 9) - (b.priority ?? 9) ||
+        (a.prAt ?? 0) - (b.prAt ?? 0) ||
+        a.id - b.id,
+    );
   const ready = l.filter((t) => status(t) === "ready" && t.auto && t.paths.trim());
   const delays = l.filter((t) => t.status === "queued").map((t) => t.wait || "");
   const completed = l.filter((t) => t.mergedAt && t.startedAt && t.status === "done");
@@ -242,12 +248,12 @@ function App() {
     ["최근 24시간 병합", completed.filter((t) => Date.now() - t.mergedAt! < 86400000).length],
     ["평균 투입 → 병합", completed.length ? Math.max(1, Math.round(avg / 60000)) + "분" : "—"],
   ];
-  async function toggle(service: string, paused: boolean) {
+  async function toggle(service: string, paused?: boolean, max?: number) {
     try {
       const r = await fetch("/api/board", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ service, paused }),
+        body: JSON.stringify({ service, paused, max }),
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error);
@@ -255,14 +261,38 @@ function App() {
       error(String(e));
     }
   }
+  const max = b.services?.dispatchd.max ?? 4;
+  const controls = (
+    <div className="worker-limit">
+      <button
+        aria-label="자동 투입 한도 줄이기"
+        disabled={max <= 1}
+        onClick={() => toggle("dispatchd", undefined, max - 1)}
+      >
+        −
+      </button>
+      <span>한도 {max}</span>
+      <button
+        aria-label="자동 투입 한도 늘리기"
+        onClick={() => toggle("dispatchd", undefined, max + 1)}
+      >
+        +
+      </button>
+    </div>
+  );
   function show(t: Ticket) {
+    if (t.id) {
+      open(null);
+      inspect(t.id);
+      return;
+    }
     error("");
     open({ ...t, rev });
   }
   function add(s = "queued") {
     show({
       ...blank,
-      track: track === "보드" ? "보드" : "프로젝트",
+
       status: s,
       area: area || "일반",
       kind: v === 1 ? "결정" : "작업",
@@ -303,40 +333,85 @@ function App() {
   function card(t: Ticket) {
     const s = status(t),
       why = t.error || (s === "blocked" ? t.blockedOn : s === "canceled" ? t.canceledOn : t.wait);
+    const deps = l.filter((x) => t.deps.includes(x.id));
+    const downstream = l.filter((x) => t.id && x.deps.includes(t.id));
+    const since = t.gate?.start || t.prAt || t.startedAt;
+    const elapsed = since
+      ? Math.max(0, Math.floor(((t.mergedAt || Date.now()) - since) / 60000))
+      : 0;
+    const preview = t.result || t.brief || t.note || t.quote;
     return (
       <button
-        className="card"
+        className="card ticket"
         key={t.id}
         draggable={!t.managed}
         onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
         onClick={() => show(t)}
       >
         <small>
-          LF-{String(t.id).padStart(3, "0")} {t.auto && <Bot />}
-          {t.priority != null && <code>{priority(t.priority)}</code>}
-          {t.pr && "PR #" + t.pr}
+          LF-{String(t.id).padStart(3, "0")}
+          <code className={(t.priority ?? 9) <= 1 ? "urgent" : ""}>
+            {priority(t.priority ?? 9)}
+          </code>
           <span>{t.area}</span>
         </small>
         <b>{t.title}</b>
-        {s === "running" && <small>{t.agent || (t.managed ? "Codex" : "담당 미지정")}</small>}
-        {s === "merging" && (
-          <small>
-            {t.mergeWait || "순서 대기"} ·{" "}
-            {l.filter((x) => x.status === "merging").findIndex((x) => x.id === t.id) + 1}번째{" "}
-            {t.prAt && " · " + Math.floor((Date.now() - t.prAt) / 60000) + "분"}
-          </small>
-        )}
-        <footer>
-          {t.kind === "결정" ? <Vote /> : <Layers />}
-          {t.kind}
-          {t.deps.length > 0 && (
-            <>
-              <GitFork />
-              {t.deps.map((id) => "#" + id).join(", ")}
-            </>
+        {preview && <div className="excerpt">{preview}</div>}
+        <div className="ticket-meta">
+          <footer>
+            {t.auto ? <Bot /> : <UserRound />}
+            {t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정")}
+            {v < 3 && badge(s)}
+          </footer>
+          {t.kind === "결정" && (
+            <small>
+              <Vote />
+              {uid(t.id!)} · {t.scopes || "common"}
+            </small>
           )}
-          {v === 1 && badge(s)}
-        </footer>
+          {t.paths && (
+            <small title={t.paths}>
+              <Folder />
+              {t.paths}
+            </small>
+          )}
+          {deps.length > 0 && (
+            <small title={deps.map((x) => x.title).join(", ")}>
+              <GitFork />
+              선행 {deps.filter((d) => d.status === "done").length}/{deps.length} ·{" "}
+              {deps.map((x) => "#" + x.id).join(", ")}
+            </small>
+          )}
+          {downstream.length > 0 && (
+            <small>
+              <ArrowRight />
+              후속 {downstream.map((d) => "#" + d.id).join(", ")}
+            </small>
+          )}
+          {t.pr && (
+            <small>
+              <GitPullRequest />
+              PR #{t.pr}
+            </small>
+          )}
+          {s === "merging" && (
+            <small>
+              {t.gate?.slot && "슬롯 " + t.gate.slot + " · "}
+              {t.mergeWait || "순서 대기"} ·{" "}
+              {(t.managed ? merging : l.filter((x) => x.status === "merging")).findIndex(
+                (x) => x.id === t.id,
+              ) + 1}
+              번째
+            </small>
+          )}
+          {since && (
+            <small>
+              <Clock3 />
+              {elapsed < 1 ? "1분 미만" : elapsed + "분"}
+              {t.mergedAt ? " 소요" : " 경과"}
+            </small>
+          )}
+        </div>
         {!!t.fileDeps?.length && !why?.startsWith("경로 중복") && (
           <aside>파일 대기 {t.fileDeps.map((id) => "#" + id).join(", ")}</aside>
         )}
@@ -349,7 +424,9 @@ function App() {
       s === "done" || s === "canceled"
         ? (b.mergedAt || 0) - (a.mergedAt || 0) || b.id - a.id
         : s === "merging"
-          ? a.id - b.id
+          ? (a.gateOrder ?? Infinity) - (b.gateOrder ?? Infinity) ||
+            (a.priority ?? 9) - (b.priority ?? 9) ||
+            a.id - b.id
           : (a.priority ?? 9) - (b.priority ?? 9) || a.id - b.id,
     );
     const shown = more.includes(s) || q ? rows : rows.slice(0, 20);
@@ -395,12 +472,7 @@ function App() {
         <small className="hint">{hints[s]}</small>
         {s === "merging"
           ? [true, false].map((pinned) => {
-              const subset = shown.filter((t) =>
-                !!t.mergeWait &&
-                ["CI 진행 중", "병합 요청 중", "수동 병합 대기"].includes(t.mergeWait) === true
-                  ? pinned
-                  : !pinned,
-              );
+              const subset = shown.filter((t) => (t.gate ? pinned : !pinned));
               return subset.length ? (
                 <div key={String(pinned)}>
                   <small className="hint">
@@ -423,7 +495,6 @@ function App() {
   function field(
     key:
       | "priority"
-      | "track"
       | "arch"
       | "agent"
       | "brief"
@@ -698,7 +769,11 @@ function App() {
                     <h2>
                       {dispatch
                         ? jobs.length + " / " + (service?.max ?? "—") + " 워커"
-                        : jobs.length + " PR"}
+                        : jobs.length +
+                          "건 · 검증 " +
+                          jobs.filter((t) => t.gate?.slot).length +
+                          "/" +
+                          (service?.slots ?? 4)}
                       <small>
                         {dispatch
                           ? "준비 " + ready.length + "건"
@@ -713,6 +788,22 @@ function App() {
                         ? new Date(service.lastRun).toLocaleTimeString("ko-KR")
                         : "—"}
                     </small>
+                    {dispatch ? (
+                      controls
+                    ) : (
+                      <div className="slots">
+                        {Array.from({ length: service?.slots || 4 }, (_, i) => {
+                          const item = jobs.find((t) => t.gate?.slot === i + 1);
+                          return (
+                            <button key={i} disabled={!item} onClick={() => item && show(item)}>
+                              슬롯 {i + 1} ·{" "}
+                              {item ? "LF-" + item.id + " " + item.gate?.step : "비어 있음"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {service?.unavailable && <aside>{service.unavailable}</aside>}
                     {service?.error && <aside>{service.error}</aside>}
                     {jobs.map((t) => (
                       <button className="job" key={t.id} onClick={() => show(t)}>
@@ -720,7 +811,7 @@ function App() {
                         <small>
                           {dispatch
                             ? "진행 중"
-                            : "PR #" + t.pr + " · " + (t.mergeWait || "확인 대기")}
+                            : (t.pr ? "PR #" + t.pr + " · " : "") + (t.mergeWait || "확인 대기")}
                         </small>
                       </button>
                     ))}
@@ -775,19 +866,6 @@ function App() {
         )}
         {v >= 3 && (
           <div className="line board-controls">
-            {["전체", "프로젝트", "보드"].map((name) => (
-              <button
-                key={name}
-                aria-pressed={name === track}
-                onClick={() => {
-                  chooseTrack(name);
-                  hide([]);
-                }}
-              >
-                {name}
-              </button>
-            ))}
-            <span>·</span>
             {queues.map((name) => (
               <button
                 key={name}
@@ -811,8 +889,9 @@ function App() {
                   ? "OFF"
                   : "ON"
                 : "오프라인"}{" "}
-              · {running.length}/{b.services?.dispatchd.max ?? "—"}
+              · {running.length}/{max}
             </button>
+            {controls}
           </div>
         )}
         {v >= 3 && !b.services?.dispatchd.online && running.length > 0 && (
@@ -830,6 +909,24 @@ function App() {
         )}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
       </main>
+      {selected && (
+        <TicketDetail
+          key={selected.id}
+          t={selected}
+          list={l}
+          close={() => inspect(undefined)}
+          show={show}
+          decision={(id) => {
+            inspect(undefined);
+            navigate(1);
+            focusDecision(id);
+          }}
+          edit={() => {
+            inspect(undefined);
+            open({ ...selected, rev });
+          }}
+        />
+      )}
       {edit && (
         <dialog
           ref={(el) => {
@@ -849,71 +946,6 @@ function App() {
                 <X />
               </button>
             </h2>
-            <div className="line">
-              {edit.pr && (
-                <small>
-                  PR #{edit.pr} · {edit.mergeWait}
-                </small>
-              )}
-              {edit.worktree && <code>{edit.worktree}</code>}
-              {l
-                .filter(
-                  (x) =>
-                    edit.deps?.includes(x.id) ||
-                    edit.fileDeps?.includes(x.id) ||
-                    (x.kind === "결정" &&
-                      [edit.note, edit.decisionRef, edit.brief].join(" ").includes(uid(x.id))),
-                )
-                .map((x) => (
-                  <button
-                    type="button"
-                    key={x.id}
-                    className="ref"
-                    onClick={() => {
-                      if (x.kind === "결정") {
-                        open(null);
-                        navigate(1);
-                        focusDecision(x.id);
-                      } else show(x);
-                    }}
-                  >
-                    {x.kind === "결정" ? uid(x.id) : "LF-" + x.id}
-                  </button>
-                ))}
-            </div>
-            {edit.id && l.find((t) => t.id === edit.id)?.events?.length ? (
-              <details className="log">
-                <summary>자동 투입 · 병합 실행 로그</summary>
-                {l
-                  .find((t) => t.id === edit.id)
-                  ?.events?.map((e, i) => (
-                    <p key={i}>
-                      {new Date(e.time).toLocaleString("ko-KR")} · {e.text}
-                    </p>
-                  ))}
-              </details>
-            ) : null}
-            {edit.brief && (
-              <details className="brief" open={edit.managed}>
-                <summary>브리프 읽기</summary>
-                {edit.brief.split(/(?=배경:|할 일:|범위 밖:|완료 조건:|참고:)/).map((part, i) => {
-                  const [header, ...body] = part.split(":");
-                  const titled = ["배경", "할 일", "범위 밖", "완료 조건", "참고"].includes(header);
-                  return (
-                    <div key={i}>
-                      <h4>{titled ? header : "설명"}</h4>
-                      {(titled ? body.join(":") : part)
-                        .trim()
-                        .replace(/\s+(?=\(\d+\) )/g, "\n")
-                        .split("\n")
-                        .map((line, j) => (
-                          <p key={j}>{line.replace(/^[-•] /, "• ")}</p>
-                        ))}
-                    </div>
-                  );
-                })}
-              </details>
-            )}
             <fieldset disabled={edit.managed}>
               {edit.menu ? (
                 <>
@@ -953,10 +985,7 @@ function App() {
                     </>
                   ) : (
                     <>
-                      <div className="pair">
-                        {field("track", "트랙", "", { 프로젝트: "프로젝트", 보드: "보드" })}
-                        {field("priority", "우선순위", "number")}
-                      </div>
+                      <div className="pair">{field("priority", "우선순위", "number")}</div>
                       {field("brief", "작업 브리프", "textarea")}
                       {edit.status === "blocked" && field("blockedOn", "막힌 이유")}
                       {edit.status === "canceled" && field("canceledOn", "취소 사유")}
@@ -999,14 +1028,16 @@ function App() {
                       ))}
                   </details>
                   {field("paths", "작업 경로 (쉼표로 구분)")}
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={!!edit.auto}
-                      onChange={(e) => open({ ...edit, auto: e.target.checked })}
-                    />
-                    자동 투입 허용 · 작업 경로 필요
-                  </label>
+                  {edit.kind === "작업" && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={edit.auto ?? true}
+                        onChange={(e) => open({ ...edit, auto: e.target.checked })}
+                      />
+                      자동 투입 허용 · 작업 경로 필요
+                    </label>
+                  )}
                   {edit.error && <aside>{edit.error}</aside>}
                 </>
               )}

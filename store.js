@@ -15,6 +15,7 @@ seed.tickets = seed.tickets.map((t, i) => ({
   note: "",
   paths: "",
   ...t,
+  auto: t.kind !== "결정" && (t.auto ?? true),
 }));
 seed.rev = 0;
 db.prepare("INSERT OR IGNORE INTO board VALUES(1,?)").run(JSON.stringify(seed));
@@ -70,7 +71,6 @@ export function save({ ticket, menu, rev }) {
       "result",
       "archNote",
       "mergeCondition",
-
     ]) {
       if (ticket[k] != null && typeof ticket[k] !== "string") throw Error(k);
       extra[k] = ticket[k] || "";
@@ -93,16 +93,12 @@ export function save({ ticket, menu, rev }) {
       paths,
       deps,
       note,
-      auto,
+      auto: kind === "작업" && (auto ?? old?.auto ?? true),
     };
     if (["running", "merging", "ready"].includes(status) && reason(t, l)) throw Error(reason(t, l));
     if (status === "done" && deps.some((id) => l.find((x) => x.id === id)?.status !== "done"))
       throw Error("선행 작업이 남았습니다");
-    if (
-
-      !["", "pending", "approved"].includes(extra.arch)
-    )
-      throw Error("트랙 또는 검토 상태 오류");
+    if (!["", "pending", "approved"].includes(extra.arch)) throw Error("트랙 또는 검토 상태 오류");
     if (old && old.kind === "결정" && kind !== "결정" && l.some((x) => x.deps.includes(old.id)))
       throw Error("참조 중인 결정입니다");
     if (old) Object.assign(old, t, { error: status === "blocked" ? old.error : "" });

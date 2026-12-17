@@ -1,7 +1,16 @@
 import { createServer } from "node:http";
-import { watch, readFileSync, existsSync, mkdirSync } from "node:fs";
+import {
+  openSync,
+  closeSync,
+  fstatSync,
+  readSync,
+  watch,
+  readFileSync,
+  existsSync,
+  mkdirSync,
+} from "node:fs";
 import { dirname, basename, resolve, extname } from "node:path";
-import {setWorkerLimit, services, pause, dir } from "./services.js";
+import { setWorkerLimit, services, pause, dir } from "./services.js";
 import { read, save } from "./store.js";
 import { state, reason, fileDependencies } from "./model.js";
 const port = Number(process.env.LOAFER_PORT || 4317);
@@ -9,7 +18,9 @@ const db = resolve(process.env.LOAFER_DB || ".loafer.db");
 const clients = new Set();
 function snapshot() {
   const b = read();
- const machines=services(),d=machines.dispatchd;const busy=b.tickets.filter(t=>t.managed&&t.status==="running").length;
+  const machines = services(),
+    d = machines.dispatchd;
+  const busy = b.tickets.filter((t) => t.managed && t.status === "running").length;
   return JSON.stringify({
     ...b,
     services: machines,
@@ -18,7 +29,22 @@ function snapshot() {
       ...t,
       column: state(t, b.tickets),
       fileDeps: t.status === "queued" ? fileDependencies(t, b.tickets) : [],
-      wait: t.status === "queued" ? reason(t, b.tickets)||[!t.auto&&"자동 투입 꺼짐",!t.paths.trim()&&"작업 경로 없음",t.auto&&(!d.online?"데몬 오프라인":d.paused?"자동 투입 일시정지":d.unavailable||d.error||(busy>=d.max?"워커 한도 도달":""))].filter(Boolean).join(" · ") : "",
+      wait:
+        t.status === "queued"
+          ? reason(t, b.tickets) ||
+            [
+              !t.auto && "자동 투입 꺼짐",
+              !t.paths.trim() && "작업 경로 없음",
+              t.auto &&
+                (!d.online
+                  ? "데몬 오프라인"
+                  : d.paused
+                    ? "자동 투입 일시정지"
+                    : d.unavailable || d.error || (busy >= d.max ? "워커 한도 도달" : "")),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "",
     })),
   });
 }
@@ -64,6 +90,24 @@ const server = createServer(async (req, res) => {
       return;
     }
     res.setHeader("Content-Type", "application/json");
+    if (req.method === "GET" && /^\/api\/log\/[0-9]+$/.test(url)) {
+      const id = Number(url.split("/").at(-1));
+      const logs = ["worker", "gate"].map((name) => {
+        const path = resolve(dir, name + "-" + id + ".log");
+        if (!existsSync(path)) return "";
+        const fd = openSync(path, "r");
+        try {
+          const size = fstatSync(fd).size,
+            buf = Buffer.alloc(Math.min(size, 32768));
+          readSync(fd, buf, 0, buf.length, size - buf.length);
+          return name + "\n" + buf.toString("utf8");
+        } finally {
+          closeSync(fd);
+        }
+      });
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return res.end(logs.filter(Boolean).join("\n") || "실행 로그가 없습니다.");
+    }
     if (url === "/api/board") {
       if (req.method === "GET") return res.end(snapshot());
       if (
@@ -79,7 +123,10 @@ const server = createServer(async (req, res) => {
         if (raw.length > 1000000) throw Error("요청 크기 초과");
       }
       const body = JSON.parse(raw);
-      if(body.service==="dispatchd"&&"max" in body){setWorkerLimit(body.max);res.end(JSON.stringify(services()))}else if (body.service && typeof body.paused === "boolean") {
+      if (body.service === "dispatchd" && "max" in body) {
+        setWorkerLimit(body.max);
+        res.end(JSON.stringify(services()));
+      } else if (body.service && typeof body.paused === "boolean") {
         pause(body.service, body.paused);
         res.end(JSON.stringify(services()));
       } else {

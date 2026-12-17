@@ -3,8 +3,18 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
-import {config,stopGates} from "./gates.js"
-import { workerLimit,setWorkerLimit,dir, roles, file, heartbeat, services, pause, paused } from "./services.js";
+import { config, stopGates } from "./gates.js";
+import {
+  workerLimit,
+  setWorkerLimit,
+  dir,
+  roles,
+  file,
+  heartbeat,
+  services,
+  pause,
+  paused,
+} from "./services.js";
 import { read, update } from "./store.js";
 import { dispatch, merge, settleGates } from "./runner.js";
 const [role, cmd = "status"] = process.argv.slice(2);
@@ -25,7 +35,9 @@ function start() {
     "LOAFER_WORKER",
     "BASE_BRANCH",
     "AUTO_MERGE",
-    "MAX_WORKERS","LOAFER_MQ_PARALLEL","LOAFER_GATES",
+    "MAX_WORKERS",
+    "LOAFER_MQ_PARALLEL",
+    "LOAFER_GATES",
   ])
     if (process.env[key]) env[key] = process.env[key];
   const plist = file(role, "plist");
@@ -75,16 +87,24 @@ function run(once) {
     if (paused(role)) return;
     try {
       if (role === "dispatchd") {
-        info.max=workerLimit()
-        if(process.env.LOAFER_WORKER===resolve("worker.js")){
-          try{execFileSync("git",["rev-parse","--verify","HEAD"],{stdio:"ignore"});info.unavailable=""}
-          catch{info.unavailable="기준 커밋 없음 · origin/"+info.base+" 준비 필요"}
+        info.max = workerLimit();
+        if (process.env.LOAFER_WORKER === resolve("worker.js")) {
+          try {
+            execFileSync("git", ["rev-parse", "--verify", "HEAD"], { stdio: "ignore" });
+            info.unavailable = "";
+          } catch {
+            info.unavailable = "기준 커밋 없음 · origin/" + info.base + " 준비 필요";
+          }
         }
-        if(!info.unavailable)dispatch()
-      }else{
-        info.slots=config().slots
-        merge(undefined,()=>!paused(role),report)
-        if(once){await settleGates();merge(undefined,()=>!paused(role),report);await settleGates()}
+        if (!info.unavailable) dispatch();
+      } else {
+        info.slots = config().slots;
+        merge(undefined, () => !paused(role), report);
+        if (once) {
+          await settleGates();
+          merge(undefined, () => !paused(role), report);
+          await settleGates();
+        }
       }
       info.lastRun = Date.now();
       info.error = "";
@@ -100,14 +120,22 @@ function run(once) {
     heartbeat(role, { ...info, stopped: true });
     lock.close();
   });
-  for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, async () => {stopGates();await settleGates();process.exit(0)});
+  for (const sig of ["SIGTERM", "SIGINT"])
+    process.on(sig, async () => {
+      stopGates();
+      await settleGates();
+      process.exit(0);
+    });
   tick();
   if (!once) setInterval(tick, 10000);
 }
 if (role === "boardd" && !["start", "stop", "log", "status"].includes(cmd))
   throw Error("start | stop | log | status");
 switch (cmd) {
-  case "limit":if(role!=="dispatchd")throw Error("dispatchd limit");setWorkerLimit(Number(process.argv[4]));break;
+  case "limit":
+    if (role !== "dispatchd") throw Error("dispatchd limit");
+    setWorkerLimit(Number(process.argv[4]));
+    break;
   case "start":
     start();
     break;

@@ -34,6 +34,15 @@ test("renders the four project views and opens ticket creation", async () => {
   await import("./main");
   await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("칸반"));
   expect(document.querySelector("nav")?.textContent).toBe("대시보드결정의존칸반 메뉴 추가");
+  expect(document.querySelector(".board-controls")?.textContent).not.toContain("프로젝트");
+  document.querySelector<HTMLButtonElement>(".ticket")!.click();
+  await vi.waitFor(() =>
+    expect(document.querySelector(".ticket-detail")?.textContent).toContain("메뉴 구성"),
+  );
+  document.querySelector<HTMLButtonElement>(".detail-edit")!.click();
+  await vi.waitFor(() => expect(document.querySelector("dialog form")).toBeTruthy());
+  document.querySelector<HTMLButtonElement>('dialog [aria-label="닫기"]')!.click();
+  await vi.waitFor(() => expect(document.querySelector("dialog")).toBeNull());
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
   await vi.waitFor(() =>
     expect(document.querySelector<HTMLDialogElement>(".palette")?.open).toBe(true),

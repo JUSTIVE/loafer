@@ -25,7 +25,7 @@ export function services() {
       try {
         data = JSON.parse(readFileSync(file(role, "json"), "utf8"));
       } catch {}
-      if(role==="dispatchd")data.max=workerLimit(data.max)
+      if (role === "dispatchd") data.max = workerLimit(data.max);
       return [
         role,
         { ...data, online: !data.stopped && Date.now() - data.at < 35000, paused: paused(role) },
@@ -33,13 +33,15 @@ export function services() {
     }),
   );
 }
-export function workerLimit(fallback=Number(process.env.MAX_WORKERS||4)){
- const path=file("dispatchd","limit")
- return existsSync(path)?Number(readFileSync(path,"utf8")):fallback
+export function workerLimit(fallback = Number(process.env.MAX_WORKERS || 4)) {
+  const path = file("dispatchd", "limit");
+  return existsSync(path) ? Number(readFileSync(path, "utf8")) : fallback;
 }
-export function setWorkerLimit(n){
- if(!Number.isSafeInteger(n)||n<1)throw Error("동시 투입 한도는 1 이상의 정수입니다")
- mkdirSync(dir,{recursive:true})
- const target=file("dispatchd","limit"),tmp=target+"."+process.pid
- writeFileSync(tmp,String(n));renameSync(tmp,target)
+export function setWorkerLimit(n) {
+  if (!Number.isSafeInteger(n) || n < 1) throw Error("동시 투입 한도는 1 이상의 정수입니다");
+  mkdirSync(dir, { recursive: true });
+  const target = file("dispatchd", "limit"),
+    tmp = target + "." + process.pid;
+  writeFileSync(tmp, String(n));
+  renameSync(tmp, target);
 }

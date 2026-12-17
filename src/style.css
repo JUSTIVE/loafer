@@ -67,11 +67,11 @@ svg {
 header {
   position: fixed;
   inset: 0 auto 0 0;
-  width: 204px;
+  width: 178px;
   flex-direction: column;
   align-items: stretch;
-  padding: 24px 14px 16px;
-  gap: 32px;
+  padding: 18px 10px 12px;
+  gap: 24px;
   background: light-dark(#fafafb, #16181e);
   border-right: 1px solid light-dark(#ebebef, #292c34);
 }
@@ -85,7 +85,7 @@ header nav {
 header nav button,
 .theme {
   gap: 12px;
-  padding: 11px 12px;
+  padding: 8px 10px;
 }
 nav button:last-child {
   color: light-dark(#737785, #aeb3c2);
@@ -98,9 +98,9 @@ nav button:last-child {
 .menu-toggle {
   display: none;
 }
-header + main {
-  margin-left: 204px;
-  padding-inline: 2vw;
+main {
+  margin-left: 178px;
+  padding-inline: 16px;
 }
 :focus-visible {
   outline: 2px solid light-dark(#5744dd, #ac9cff);
@@ -140,10 +140,10 @@ button:hover,
   color: light-dark(#191a22, #f7f7ff);
 }
 main {
-  padding: 0 3vw 36px;
+  padding-bottom: 36px;
 }
 .toolbar {
-  margin: 32px 0 24px;
+  margin: 16px 0 14px;
   flex-wrap: wrap;
 }
 h1 {
@@ -151,7 +151,7 @@ h1 {
   align-items: center;
   gap: 12px;
   margin: 0 auto 0 0;
-  font-size: 26px;
+  font-size: 21px;
 }
 h1 small,
 h3 small {
@@ -163,7 +163,7 @@ h3 small {
 .search,
 .filter,
 .primary {
-  height: 37px;
+  height: 32px;
   border: 1px solid light-dark(#e3e4ea, #363944);
   border-radius: 8px;
   padding: 0 12px;
@@ -187,19 +187,19 @@ h3 small {
 .board {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(234px, 1fr);
-  gap: 14px;
+  grid-auto-columns: minmax(204px, 1fr);
+  gap: 8px;
   overflow-x: auto;
   padding-bottom: 18px;
 }
 section {
   background: light-dark(#f6f7f9, #191b21);
-  padding: 10px;
-  border-radius: 13px;
+  padding: 6px;
+  border-radius: 9px;
   min-height: 65vh;
 }
 h3 {
-  margin: 0 0 8px 6px;
+  margin: 0 0 1px 4px;
   font-size: 14px;
 }
 h3 button,
@@ -356,7 +356,7 @@ details label {
     border-right: 0;
     border-bottom: 1px solid light-dark(#ebebef, #292c34);
   }
-  header + main {
+  main {
     margin-left: 0;
     padding-inline: 16px;
   }
@@ -480,7 +480,7 @@ kbd {
 }
 .machines article,
 .metrics {
-  padding: 18px;
+  padding: 13px;
   border: 1px solid light-dark(#e5e6eb, #343741);
   border-radius: 12px;
 }
@@ -600,7 +600,7 @@ code {
   overflow-wrap: anywhere;
 }
 .hint {
-  padding: 0 6px 12px;
+  padding: 0 4px 7px;
 }
 .board-controls {
   margin-top: -6px;
@@ -616,4 +616,153 @@ code {
 }
 .card small span {
   max-width: 100%;
+}
+.worker-limit,
+.slots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.worker-limit {
+  font-variant-numeric: tabular-nums;
+}
+.worker-limit button,
+.slots button {
+  border: 1px solid light-dark(#dddfe6, #424653);
+  padding: 4px 9px;
+}
+.slots,
+.machines .worker-limit {
+  margin-top: 14px;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.ticket-detail {
+  width: min(660px, 96vw);
+  overflow-wrap: anywhere;
+}
+.ticket-detail .detail-edit {
+  margin-left: auto;
+}
+.ticket-detail h2 {
+  display: block;
+  line-height: 1.5;
+}
+.ticket-detail dl > div {
+  display: grid;
+  grid-template-columns: minmax(76px, 22%) 1fr;
+  padding: 12px 0;
+  border-top: 1px solid light-dark(#ebebef, #343741);
+}
+.ticket-detail dt {
+  color: light-dark(#626575, #adb3c0);
+}
+.ticket-detail dd {
+  margin: 0;
+  white-space: pre-wrap;
+  min-width: 0;
+}
+.ticket-detail strong {
+  display: inline;
+}
+.ticket-detail details {
+  max-height: 40vh;
+}
+.ticket-detail pre {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ticket-detail a {
+  color: light-dark(#5041bf, #bcb4ff);
+}
+.ticket-detail p {
+  margin: 5px 0;
+}
+
+.ticket {
+  padding: 10px 11px;
+  margin-bottom: 6px;
+  border-radius: 7px;
+}
+.ticket b {
+  margin: 6px 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ticket small,
+.ticket footer,
+.hint {
+  font-size: 11.5px;
+  gap: 5px;
+  line-height: 1.45;
+}
+.ticket small span,
+.ticket code {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+.ticket .urgent {
+  color: light-dark(#a8341c, #ffad8d);
+}
+.ticket-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  align-items: center;
+}
+.ticket-meta svg {
+  width: 13px;
+  height: 13px;
+}
+.ticket-meta small {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ticket .excerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: light-dark(#606676, #b6bbc9);
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+.ticket aside {
+  margin-top: 6px;
+  font-size: 11.5px;
+  padding: 4px 6px;
+}
+.board-controls {
+  gap: 4px;
+  margin: 0 0 10px;
+}
+.board-controls button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.board h3 button {
+  padding: 5px;
+}
+.board h3 strong {
+  font-size: 13px;
+}
+.ticket-detail h4 {
+  margin: 12px 0 4px;
+}
+.ticket-detail dl > div {
+  padding-block: 8px;
+}
+@media (min-width: 901px) {
+  .quick {
+    margin-block: -8px;
+    padding: 6px 9px;
+  }
+  .grid {
+    gap: 8px;
+  }
 }
