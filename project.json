@@ -1,0 +1,51 @@
+{
+  "name": "Loafer",
+  "menus": [],
+  "tickets": [
+    {
+      "title": "프로젝트 메뉴 구성 확정",
+      "kind": "결정",
+      "status": "done",
+      "note": "대시보드, 결정, 의존, 칸반과 사용자 정의 뷰"
+    },
+    {
+      "title": "Roche 큐와 병합 규칙 분석",
+      "status": "done",
+      "area": "리서치"
+    },
+    {
+      "title": "상태별 카드와 보드 설계",
+      "status": "running",
+      "area": "디자인",
+      "deps": [1],
+      "paths": "src/"
+    },
+    {
+      "title": "의존성 기반 자동 투입 구현",
+      "status": "running",
+      "area": "자동화",
+      "deps": [2],
+      "paths": "runner.js"
+    },
+    {
+      "title": "PR 승인 정책 선택",
+      "kind": "결정",
+      "status": "queued",
+      "note": "필수 리뷰 수와 보호 브랜치 규칙을 결정합니다."
+    },
+    {
+      "title": "원격 자동 병합 활성화",
+      "area": "자동화",
+      "deps": [4, 5],
+      "auto": false
+    },
+    { "title": "키보드 탐색 검증", "area": "접근성", "deps": [3] },
+    { "title": "모바일 카드 밀도 조정", "area": "디자인", "paths": "src/" },
+    {
+      "title": "첫 프로젝트 설정 가이드",
+      "area": "문서",
+      "paths": "README.md"
+    },
+    { "title": "순환 의존성 테스트", "area": "테스트", "paths": "tests/" }
+  ]
+}
