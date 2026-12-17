@@ -9,13 +9,7 @@ mkdirSync(root, { recursive: true });
 const cwd = mkdtempSync(root + "/lf-" + t.id + "-");
 const branch = "loafer/" + cwd.split("/").pop();
 const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" });
-execFileSync("git", [
-  "fetch",
-  "--no-tags",
-  "origin",
-  "+refs/heads/" + base + ":refs/remotes/origin/" + base,
-]);
-execFileSync("git", ["worktree", "add", "-b", branch, cwd, "refs/remotes/origin/" + base]);
+execFileSync("git", ["worktree", "add", "--no-track", "-b", branch, cwd, "refs/heads/" + base]);
 console.error("LOAFER_WORKTREE=" + cwd);
 const start = git("rev-parse", "HEAD").trim();
 execFileSync(

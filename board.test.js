@@ -5,7 +5,7 @@ process.env.AUTO_MERGE = "1";
 process.env.BASE_BRANCH = "main";
 process.env.MAX_WORKERS = "4";
 const { read, save, update } = await import("./store.js");
-const { claim, reviewWait } = await import("./runner.js");
+const { claim } = await import("./runner.js");
 const { state, reason } = await import("./model.js");
 test("queue dependencies and directory collisions", () => {
   const l = read().tickets;
@@ -19,17 +19,10 @@ test("cycle and stale edits roll back", () => {
   assert.throws(() => save({ ticket: b.tickets[0], rev: 99 }), /새로고침/);
   assert.deepEqual(read(), b);
 });
-test("claim once, require CI and approval, verify merge before release", () => {
+test("claim each eligible ticket once", () => {
   update((b) => (b.tickets[9].auto = false));
   assert.equal(claim().id, 9);
   assert.throws(claim, /idle/);
-  update((b) => Object.assign(b.tickets[8], { status: "merging", pr: 23 }));
-  const p = { mergeStateStatus: "CLEAN", statusCheckRollup: [] };
-  assert.equal(reviewWait(p), "리뷰 승인 대기");
-  p.reviewDecision = "APPROVED";
-  assert.equal(reviewWait(p), "CI 미등록");
-  p.statusCheckRollup = [{ conclusion: "SUCCESS" }];
-  assert.equal(reviewWait(p), "");
 });
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -50,13 +43,14 @@ test("daemon pause, dispatch, merge, release dependency across processes", () =>
     git("config", "user.email", "test@example.invalid");
     git("config", "user.name", "Test");
     git("commit", "-qm", "base", "--allow-empty");
-    git("switch", "-qc", "ticket");
+    git("switch", "-qc", "loafer/ticket");
     writeFileSync(dir + "/README.md", "ok");
     git("add", "README.md");
     git("commit", "-qm", "work");
     const head = git("rev-parse", "HEAD");
-    git("update-ref", "refs/pull/73/head", head);
-    git("remote", "add", "origin", dir);
+    git("switch", "-q", "main");
+    const worktree = dir + "/ticket";
+    git("worktree", "add", "-q", worktree, "loafer/ticket");
     env.LOAFER_GATES = dir + "/policy.json";
     writeFileSync(
       env.LOAFER_GATES,
@@ -67,14 +61,10 @@ test("daemon pause, dispatch, merge, release dependency across processes", () =>
     const daemon = (...args) =>
       execFileSync(process.execPath, [resolve("daemon.js"), ...args], { env, cwd: dir });
     writeFileSync(dir + "/project.json", JSON.stringify({ tickets: [] }));
-    writeFileSync(env.LOAFER_WORKER, "#!/bin/sh\necho 73\n", { mode: 0o755 });
     writeFileSync(
-      dir + "/gh",
+      env.LOAFER_WORKER,
       `#!/bin/sh
-if [ "$2" = merge ]; then touch "$LOAFER_RUNTIME/merged-ok"; exit 0; fi
-state=OPEN
-if [ -f "$LOAFER_RUNTIME/merged-ok" ]; then state=MERGED; fi
-echo '{"state":"'${"$"}state'","baseRefName":"main","headRefOid":"${head}","reviewDecision":"APPROVED","mergeStateStatus":"CLEAN","statusCheckRollup":[{"conclusion":"SUCCESS"}]}'
+echo '${JSON.stringify({ head, worktree, localBranch: "loafer/ticket" })}'
 `,
       { mode: 0o755 },
     );
@@ -93,11 +83,18 @@ echo '{"state":"'${"$"}state'","baseRefName":"main","headRefOid":"${head}","revi
     assert.equal(tickets()[8].status, "queued");
     call("daemon.js", "dispatchd", "resume");
     call("daemon.js", "dispatchd", "once");
-    assert.equal(tickets()[8].pr, 73);
+    assert.equal(tickets()[8].head, head);
+    writeFileSync(dir + "/staged.txt", "keep");
+    git("add", "staged.txt");
     daemon("merged", "once");
-    assert.equal(tickets()[8].status, "merging");
+    assert.equal(tickets()[8].mergeWait, "로컬 변경 정리 대기");
+    assert.equal(git("diff", "--cached", "--name-only"), "staged.txt");
+    git("restore", "--staged", "staged.txt");
     daemon("merged", "once");
     const l = tickets();
+    assert.equal(git("rev-parse", "main"), l[8].mergeCommit);
+    assert.equal(git("rev-parse", "main^2"), head);
+    assert.equal(git("show", "main:README.md"), "ok");
     assert.ok(l[8].mergedAt >= l[8].startedAt);
     assert.equal(state(l[9], l), "ready");
   } finally {
@@ -175,7 +172,7 @@ test("parallel gates use isolated slots and cumulative trees; upstream failure i
     git("config", "user.email", "test@example.invalid");
     git("config", "user.name", "Test");
     git("commit", "-qm", "base", "--allow-empty");
-    git("remote", "add", "origin", dir);
+
     const tickets = [];
     for (const n of [1, 2, 3]) {
       git("switch", "-qc", "task" + n, "main");
@@ -183,25 +180,18 @@ test("parallel gates use isolated slots and cumulative trees; upstream failure i
       git("add", "f" + n);
       git("commit", "-qm", "task" + n);
       const head = git("rev-parse", "HEAD");
-      git("update-ref", "refs/pull/" + n + "/head", head);
+
       tickets.push({
         title: "T" + n,
         status: "merging",
         managed: true,
-        pr: n,
+        localBranch: "task" + n,
         head,
         paths: "f" + n,
       });
     }
     writeFileSync(dir + "/project.json", JSON.stringify({ tickets }));
-    writeFileSync(
-      dir + "/gh",
-      `#!/bin/sh
-test "$2" = view || exit 1
-echo '{"state":"OPEN","baseRefName":"main","headRefOid":"'"$(git rev-parse refs/pull/$3/head)"'","mergeStateStatus":"CLEAN","reviewDecision":"APPROVED","statusCheckRollup":[{"conclusion":"SUCCESS"}]}'
-`,
-      { mode: 0o755 },
-    );
+    git("switch", "-q", "main");
     const command = `
  const fs=require("node:fs"),env=process.env,n=+env.LOAFER_TICKET
  for(let i=1;i<=n;i++)if(!fs.existsSync("f"+i))process.exit(12)

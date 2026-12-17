@@ -25,6 +25,6 @@ console.table(
     title: t.title,
     state: state(t, tickets),
     reason: t.error || (t.status === "queued" ? reason(t, tickets) : ""),
-    pr: t.pr,
+    commit: t.mergeCommit?.slice(0, 10),
   })),
 );

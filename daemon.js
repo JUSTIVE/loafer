@@ -64,7 +64,7 @@ function run(once) {
   process.env.LOAFER_WORKER ||= resolve("worker.js");
   const info = {
     max: Number(process.env.MAX_WORKERS || 4),
-    autoMerge: process.env.AUTO_MERGE === "1",
+    autoMerge: process.env.AUTO_MERGE !== "0",
     base: process.env.BASE_BRANCH || "main",
   };
   if (!Number.isInteger(info.max) || info.max < 1) throw Error("MAX_WORKERS must be positive");
@@ -78,7 +78,7 @@ function run(once) {
             Object.assign(t, {
               managed: false,
               status: "blocked",
-              error: "자동 투입 중단 · 워크트리와 PR 확인 필요",
+              error: "자동 투입 중단 · 워크트리와 커밋 확인 필요",
             });
       });
   }
@@ -90,19 +90,21 @@ function run(once) {
         info.max = workerLimit();
         if (process.env.LOAFER_WORKER === resolve("worker.js")) {
           try {
-            execFileSync("git", ["rev-parse", "--verify", "HEAD"], { stdio: "ignore" });
+            execFileSync("git", ["rev-parse", "--verify", "refs/heads/" + info.base], {
+              stdio: "ignore",
+            });
             info.unavailable = "";
           } catch {
-            info.unavailable = "기준 커밋 없음 · origin/" + info.base + " 준비 필요";
+            info.unavailable = "기준 커밋 없음 · " + info.base + " 준비 필요";
           }
         }
         if (!info.unavailable) dispatch();
       } else {
         info.slots = config().slots;
-        merge(undefined, () => !paused(role), report);
+        merge(() => !paused(role), report);
         if (once) {
           await settleGates();
-          merge(undefined, () => !paused(role), report);
+          merge(() => !paused(role), report);
           await settleGates();
         }
       }

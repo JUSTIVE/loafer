@@ -60,7 +60,7 @@ export function order(tickets) {
       (a, b) =>
         (a.gateOrder ?? Infinity) - (b.gateOrder ?? Infinity) ||
         (a.priority ?? 9) - (b.priority ?? 9) ||
-        (a.prAt ?? 0) - (b.prAt ?? 0) ||
+        (a.queuedAt ?? 0) - (b.queuedAt ?? 0) ||
         a.id - b.id,
     );
 }
@@ -74,27 +74,48 @@ const git = (...args) =>
     timeout: 60000,
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
-export function fetchBase() {
-  const base = process.env.BASE_BRANCH || "main";
-  git("check-ref-format", "refs/heads/" + base);
-  git("fetch", "--no-tags", "origin", "+refs/heads/" + base + ":refs/remotes/origin/" + base);
-  return git("rev-parse", "refs/remotes/origin/" + base);
+const baseRef = () => "refs/heads/" + (process.env.BASE_BRANCH || "main");
+export function localBase() {
+  git("check-ref-format", baseRef());
+  return git("rev-parse", "--verify", baseRef());
+}
+export function localWait(plan) {
+  if (process.env.AUTO_MERGE === "0") return "수동 병합 대기";
+  if (git("rev-parse", "--symbolic-full-name", "HEAD") !== baseRef())
+    return "기준 브랜치 체크아웃 대기";
+  if (git("status", "--porcelain", "--untracked-files=no")) return "로컬 변경 정리 대기";
+  if (localBase() !== plan.base) return "기준 변경 · 재검증 대기";
+  return "";
+}
+export function integrate(plan) {
+  if (!cached(plan) || localWait(plan)) return false;
+  git("merge", "--ff-only", "--no-edit", plan.commit);
+  return localBase() === plan.commit;
+}
+export function contains(head, base) {
+  return /^[a-f0-9]{40,64}$/.test(head) && git("merge-base", head, base) === head;
 }
 export function prepare(t, base, head, policy) {
-  if (!/^[a-f0-9]{40,64}$/.test(head)) throw Error("커밋 번호 오류");
-  if (t.localBranch) {
-    if (
-      git("rev-parse", "refs/heads/" + t.localBranch) !== head ||
-      git("-C", t.worktree, "status", "--porcelain")
-    )
-      throw Error("작업 트리 또는 브랜치 변경");
-  } else {
-    git("fetch", "--no-tags", "origin", "+refs/pull/" + t.pr + "/head:refs/loafer/pr/" + t.pr);
-    if (git("rev-parse", "refs/loafer/pr/" + t.pr) !== head) throw Error("PR 커밋 변경");
-  }
+  if (!/^[a-f0-9]{40,64}$/.test(head) || !t.localBranch) throw Error("로컬 커밋 정보 오류");
+  if (
+    git("rev-parse", "refs/heads/" + t.localBranch) !== head ||
+    (t.worktree &&
+      (git("-C", t.worktree, "rev-parse", "HEAD") !== head ||
+        git("-C", t.worktree, "status", "--porcelain")))
+  )
+    throw Error("작업 트리 또는 브랜치 변경");
   // Each synthetic commit includes the preceding train prefix without editing a worker branch.
   const tree = git("merge-tree", "--write-tree", base, head).split("\n")[0];
-  const commit = git("commit-tree", tree, "-p", base, "-p", head, "-m", "Loafer gate " + t.id);
+  const commit = git(
+    "commit-tree",
+    tree,
+    "-p",
+    base,
+    "-p",
+    head,
+    "-m",
+    "Merge LF-" + t.id + " " + t.title,
+  );
   const files = git("diff", "--no-renames", "--name-only", "-z", base, commit)
     .split("\0")
     .filter(Boolean);

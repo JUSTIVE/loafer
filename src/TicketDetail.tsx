@@ -74,7 +74,8 @@ export function TicketDetail({
         .join("\n"),
     ],
     ["담당", t.agent || (t.startedAt ? "Codex" : "")],
-    ["PR", t.pr && "PR #" + t.pr],
+    ["로컬 브랜치", t.localBranch],
+    ["병합 커밋", t.mergeCommit],
     ["병합", t.mergeWait],
     ["작업 트리", t.worktree],
     ["결과", t.result],
@@ -164,7 +165,7 @@ export function TicketDetail({
             <div key={name}>
               <dt>{name}</dt>
               <dd>
-                {name === "PR" || name === "쓰기 경로" || name === "작업 트리"
+                {name === "병합 커밋" || name === "쓰기 경로" || name === "작업 트리"
                   ? value
                   : rich(String(value))}
               </dd>

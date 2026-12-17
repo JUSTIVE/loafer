@@ -76,9 +76,10 @@ export type Ticket = {
   managed?: boolean;
   startedAt?: number;
   mergedAt?: number;
-  prAt?: number;
+  queuedAt?: number;
   mergeWait?: string;
-  pr?: number;
+  mergeCommit?: string;
+  localBranch?: string;
   error?: string;
   rev?: number;
   menu?: boolean;
@@ -115,6 +116,11 @@ const colors = [
   "light-dark(#777, #a9adb8)",
 ];
 const keys = Object.keys(labels);
+const columnOrder = [
+  "queued",
+  "blocked",
+  ...keys.filter((key) => key !== "queued" && key !== "blocked"),
+];
 const views = ["대시보드", "결정", "의존", "칸반"];
 const blank = {
   title: "",
@@ -229,7 +235,7 @@ function App() {
       (a, b) =>
         (a.gateOrder ?? Infinity) - (b.gateOrder ?? Infinity) ||
         (a.priority ?? 9) - (b.priority ?? 9) ||
-        (a.prAt ?? 0) - (b.prAt ?? 0) ||
+        (a.queuedAt ?? 0) - (b.queuedAt ?? 0) ||
         a.id - b.id,
     );
   const ready = l.filter((t) => status(t) === "ready" && t.auto && t.paths.trim());
@@ -249,6 +255,7 @@ function App() {
     ["평균 투입 → 병합", completed.length ? Math.max(1, Math.round(avg / 60000)) + "분" : "—"],
   ];
   async function toggle(service: string, paused?: boolean, max?: number) {
+    error("");
     try {
       const r = await fetch("/api/board", {
         method: "POST",
@@ -335,7 +342,7 @@ function App() {
       why = t.error || (s === "blocked" ? t.blockedOn : s === "canceled" ? t.canceledOn : t.wait);
     const deps = l.filter((x) => t.deps.includes(x.id));
     const downstream = l.filter((x) => t.id && x.deps.includes(t.id));
-    const since = t.gate?.start || t.prAt || t.startedAt;
+    const since = t.gate?.start || t.queuedAt || t.startedAt;
     const elapsed = since
       ? Math.max(0, Math.floor(((t.mergedAt || Date.now()) - since) / 60000))
       : 0;
@@ -388,10 +395,10 @@ function App() {
               후속 {downstream.map((d) => "#" + d.id).join(", ")}
             </small>
           )}
-          {t.pr && (
+          {t.mergeCommit && (
             <small>
               <GitPullRequest />
-              PR #{t.pr}
+              {t.mergeCommit.slice(0, 8)}
             </small>
           )}
           {s === "merging" && (
@@ -808,11 +815,7 @@ function App() {
                     {jobs.map((t) => (
                       <button className="job" key={t.id} onClick={() => show(t)}>
                         #{t.id} {t.title}
-                        <small>
-                          {dispatch
-                            ? "진행 중"
-                            : (t.pr ? "PR #" + t.pr + " · " : "") + (t.mergeWait || "확인 대기")}
-                        </small>
+                        <small>{dispatch ? "진행 중" : t.mergeWait || "확인 대기"}</small>
                       </button>
                     ))}
                   </article>
@@ -905,7 +908,9 @@ function App() {
           </aside>
         )}
         {v >= 3 && (
-          <div className="board">{keys.filter((s) => !filter || s === filter).map(column)}</div>
+          <div className="board">
+            {columnOrder.filter((s) => !filter || s === filter).map(column)}
+          </div>
         )}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
       </main>
