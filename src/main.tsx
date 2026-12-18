@@ -32,7 +32,6 @@ import {
   ArrowRight,
   Bot,
   X,
-  Command,
   Sun,
   Moon,
   Menu,
@@ -589,9 +588,7 @@ function App() {
     <>
       <header className={expanded ? "expanded" : ""}>
         <div className="brand">
-          <i>
-            <Command />
-          </i>
+          <img src="/assets/loafer.svg" width="30" height="30" alt="" />
           {projects.length > 1 ? (
             <select
               aria-label="프로젝트 선택"

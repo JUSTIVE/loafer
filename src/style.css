@@ -125,18 +125,105 @@ main {
   font-size: 21px;
   letter-spacing: -1px;
 }
-.brand > i {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  background: light-dark(#282932, #49445e);
-  border-radius: 9px;
-  color: white;
+.brand > img {
+  flex: none;
 }
-.brand > i svg {
-  width: 20px;
-  height: 20px;
+.brand select {
+  flex: 1;
+  max-width: 128px;
+  padding: 5px 26px 5px 7px;
+  font-size: 17px;
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  border-radius: 7px;
+}
+.brand select,
+label select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m5 6 3-3 3 3m-6 4 3 3 3-3' stroke='%239194a8' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-size: 16px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  transition: background-color 140ms ease-out;
+}
+select:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+@media (hover: hover) {
+  select:enabled:hover {
+    background-color: color-mix(in srgb, currentColor 7%, transparent);
+  }
+}
+@media (pointer: fine) {
+  @supports (appearance: base-select) {
+    .brand select,
+    label select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    select:open {
+      background-color: light-dark(#eeeafa, #282439);
+    }
+    select::picker(select) {
+      margin-block: 5px;
+      min-width: max(136px, anchor-size(width));
+      max-height: min(360px, 60dvh);
+      padding: 4px;
+      border: 1px solid
+        color-mix(in srgb, light-dark(#ced0dc, #42465b) var(--border-opacity), transparent);
+      border-radius: 11px;
+      background: light-dark(white, #181b24);
+      color: light-dark(#232531, #e2e5f0);
+      box-shadow:
+        0 8px 26px #0002,
+        0 2px 6px #0001;
+      font:
+        500 13px/1.4 -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+      letter-spacing: normal;
+      overscroll-behavior: contain;
+    }
+    select option {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-height: 32px;
+      padding: 6px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+    select option::checkmark {
+      order: 1;
+      margin-left: auto;
+      font-weight: 700;
+    }
+    select option:checked {
+      background: light-dark(#f0edff, #322d4b);
+      color: light-dark(#533abe, #cec4ff);
+    }
+    select option:hover,
+    select option:focus-visible {
+      background: light-dark(#e9eaf1, #383d4c);
+      color: inherit;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  select:open::picker(select) {
+    animation: reveal-options 140ms ease-out;
+  }
+}
+@keyframes reveal-options {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
 }
 nav {
   overflow: auto;
@@ -359,6 +446,9 @@ label select {
   border-radius: 7px;
   margin-top: 5px;
   padding: 9px;
+}
+label select {
+  padding-right: 32px;
 }
 textarea {
   min-height: 80px;

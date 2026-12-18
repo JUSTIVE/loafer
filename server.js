@@ -168,9 +168,12 @@ const server = createServer(async (req, res) => {
     ) {
       res.setHeader(
         "Content-Type",
-        { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript" }[
-          extname(path)
-        ] || "application/octet-stream",
+        {
+          ".svg": "image/svg+xml",
+          ".html": "text/html; charset=utf-8",
+          ".css": "text/css",
+          ".js": "text/javascript",
+        }[extname(path)] || "application/octet-stream",
       );
       return res.end(readFileSync(path));
     }
