@@ -63,6 +63,12 @@ function phase(t) {
       throw Error("알 수 없는 작업 상태");
   }
 }
+function timing(row) {
+  if (row.phase === "GATE" && row.host?.trim()) return { ...row, __typename: "GateTiming" };
+  if (row.phase === "MERGE" && row.host == null) return { ...row, __typename: "MergeTiming" };
+  if (row.phase == null && row.host == null) return { ...row, __typename: "GeneralTiming" };
+  throw Error("단계와 실행 위치가 일치하지 않습니다");
+}
 function relate(project, tickets) {
   const byId = new Map(tickets.map((t) => [t.number, t]));
   for (const t of tickets) {
@@ -104,12 +110,24 @@ function local(b) {
   return relate(
     {
       ...b,
-      timings: timings(b.tickets),
+      timings: timings(b.tickets).map(timing),
       id: "LOCAL",
       menus: b.menus.map((m) => ({ ...m, id: "menu:" + m.id, __typename: "Menu" })),
     },
     tickets,
   );
+}
+function importedPhase(t) {
+  switch (t.stage) {
+    case "done":
+      return { __typename: "Completed", result: t.result };
+    case "blocked":
+      return { __typename: "Blocked", reason: t.blocked };
+    case "canceled":
+      return { __typename: "Canceled", reason: t.canceled };
+    default:
+      return { __typename: "ImportedActive", stage: t.stage };
+  }
 }
 function importedProject({ key, name, database: external }) {
   if (!existsSync(external)) throw Error("프로젝트 스냅샷 없음");
@@ -144,7 +162,7 @@ function importedProject({ key, name, database: external }) {
         id: key + ":" + t.code,
         number: t.id,
         __typename: "ImportedTicket",
-        reason: t.blocked || t.canceled,
+        importedPhase: importedPhase(t),
         paths: [],
         deps: [],
         fileDeps: [],
@@ -165,7 +183,7 @@ function importedProject({ key, name, database: external }) {
         graph: readGraph(db),
         spec,
         timings: db.prepare("SELECT 1 FROM sqlite_master WHERE name='timings'").get()
-          ? db.prepare("SELECT * FROM timings ORDER BY rowid").all()
+          ? db.prepare("SELECT * FROM timings ORDER BY rowid").all().map(timing)
           : [],
         menus: [],
       },

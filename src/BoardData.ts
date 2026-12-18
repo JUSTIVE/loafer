@@ -77,8 +77,10 @@ export const project = graphql`
       }
     }
     timings {
-      phase
-      host
+      __typename
+      ... on GateTiming {
+        host
+      }
       lastAt
       tool
       stage
@@ -231,7 +233,21 @@ export const project = graphql`
         }
       }
       ... on ImportedTicket {
-        stage
+        importedPhase {
+          __typename
+          ... on Blocked {
+            reason
+          }
+          ... on Canceled {
+            reason
+          }
+          ... on Completed {
+            result
+          }
+          ... on ImportedActive {
+            stage
+          }
+        }
         paths
         fileDependencies {
           id
@@ -239,8 +255,6 @@ export const project = graphql`
         }
         agent
         brief
-        result
-        reason
         archNote
         mergeCondition
         decisionRef

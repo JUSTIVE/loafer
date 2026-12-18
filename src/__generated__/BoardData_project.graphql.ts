@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<a52cd985bc22fb561c8c5c77a51b35d3>>
+ * @generated SignedSource<<cfc9c8197b09e636764fe0a18902109f>>
  * @lightSyntaxTransform
  */
 
@@ -9,9 +9,8 @@
 
 import { ReaderFragment } from 'relay-runtime';
 export type Dispatch = "AUTOMATIC" | "MANUAL";
-export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
+export type ImportedActiveStage = "arch" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type TimingPhase = "GATE" | "MERGE";
 import { FragmentRefs } from "relay-runtime";
 export type BoardData_project$data = {
   readonly dashboard: {
@@ -153,6 +152,23 @@ export type BoardData_project$data = {
       readonly number: number;
     }>;
     readonly id: string;
+    readonly importedPhase?: {
+      readonly __typename: "Blocked";
+      readonly reason: string;
+    } | {
+      readonly __typename: "Canceled";
+      readonly reason: string;
+    } | {
+      readonly __typename: "Completed";
+      readonly result: string | null | undefined;
+    } | {
+      readonly __typename: "ImportedActive";
+      readonly stage: ImportedActiveStage;
+    } | {
+      // This will never be '%other', but we need some
+      // value in case none of the concrete values match.
+      readonly __typename: "%other";
+    };
     readonly mergeCondition?: string | null | undefined;
     readonly note: string;
     readonly number: number;
@@ -244,7 +260,6 @@ export type BoardData_project$data = {
     };
     readonly priority: number;
     readonly quote?: string | null | undefined;
-    readonly reason?: string | null | undefined;
     readonly references?: ReadonlyArray<{
       readonly id: string;
       readonly number: number;
@@ -268,20 +283,18 @@ export type BoardData_project$data = {
       // value in case none of the concrete values match.
       readonly __typename: "%other";
     };
-    readonly result?: string | null | undefined;
     readonly scopes?: ReadonlyArray<string>;
-    readonly stage?: ImportedStage;
     readonly title: string;
     readonly worktree?: string | null | undefined;
   }>;
   readonly timings: ReadonlyArray<{
-    readonly host: string | null | undefined;
+    readonly __typename: string;
+    readonly host?: string;
     readonly last: number;
     readonly lastAt: number | null | undefined;
     readonly median: number;
     readonly n: number;
     readonly p90: number;
-    readonly phase: TimingPhase | null | undefined;
     readonly stage: string;
     readonly tool: string;
   }>;
@@ -388,45 +401,52 @@ v13 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "stage",
+  "name": "__typename",
   "storageKey": null
 },
 v14 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "quote",
+  "name": "stage",
   "storageKey": null
 },
 v15 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "summary",
+  "name": "quote",
   "storageKey": null
 },
 v16 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "compressed",
+  "name": "summary",
   "storageKey": null
 },
 v17 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "scopes",
+  "name": "compressed",
   "storageKey": null
 },
 v18 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
+  "name": "scopes",
+  "storageKey": null
+},
+v19 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
   "name": "area",
   "storageKey": null
 },
-v19 = [
+v20 = [
   {
     "alias": null,
     "args": null,
@@ -491,13 +511,6 @@ v19 = [
     "storageKey": null
   }
 ],
-v20 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "__typename",
-  "storageKey": null
-},
 v21 = {
   "alias": null,
   "args": null,
@@ -562,20 +575,32 @@ v30 = {
   "storageKey": null
 },
 v31 = {
+  "kind": "InlineFragment",
+  "selections": (v23/*:: as any*/),
+  "type": "Blocked",
+  "abstractKey": null
+},
+v32 = {
+  "kind": "InlineFragment",
+  "selections": (v23/*:: as any*/),
+  "type": "Canceled",
+  "abstractKey": null
+},
+v33 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "message",
   "storageKey": null
 },
-v32 = {
+v34 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "branch",
   "storageKey": null
 },
-v33 = {
+v35 = {
   "alias": null,
   "args": null,
   "concreteType": "Candidate",
@@ -583,7 +608,7 @@ v33 = {
   "name": "candidate",
   "plural": false,
   "selections": [
-    (v32/*:: as any*/),
+    (v34/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -606,16 +631,24 @@ v33 = {
       "name": "position",
       "storageKey": null
     },
-    (v31/*:: as any*/)
+    (v33/*:: as any*/)
   ],
   "storageKey": null
 },
-v34 = {
+v36 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "commit",
   "storageKey": null
+},
+v37 = {
+  "kind": "InlineFragment",
+  "selections": [
+    (v7/*:: as any*/)
+  ],
+  "type": "Completed",
+  "abstractKey": null
 };
 return {
   "argumentDefinitions": [],
@@ -971,24 +1004,25 @@ return {
     {
       "alias": null,
       "args": null,
-      "concreteType": "StageTiming",
+      "concreteType": null,
       "kind": "LinkedField",
       "name": "timings",
       "plural": true,
       "selections": [
+        (v13/*:: as any*/),
         {
-          "alias": null,
-          "args": null,
-          "kind": "ScalarField",
-          "name": "phase",
-          "storageKey": null
-        },
-        {
-          "alias": null,
-          "args": null,
-          "kind": "ScalarField",
-          "name": "host",
-          "storageKey": null
+          "kind": "InlineFragment",
+          "selections": [
+            {
+              "alias": null,
+              "args": null,
+              "kind": "ScalarField",
+              "name": "host",
+              "storageKey": null
+            }
+          ],
+          "type": "GateTiming",
+          "abstractKey": null
         },
         {
           "alias": null,
@@ -1004,7 +1038,7 @@ return {
           "name": "tool",
           "storageKey": null
         },
-        (v13/*:: as any*/),
+        (v14/*:: as any*/),
         (v12/*:: as any*/),
         {
           "alias": null,
@@ -1028,10 +1062,10 @@ return {
       "selections": [
         (v2/*:: as any*/),
         (v5/*:: as any*/),
-        (v14/*:: as any*/),
         (v15/*:: as any*/),
         (v16/*:: as any*/),
         (v17/*:: as any*/),
+        (v18/*:: as any*/),
         {
           "alias": null,
           "args": null,
@@ -1073,7 +1107,7 @@ return {
       "selections": [
         (v0/*:: as any*/),
         (v1/*:: as any*/),
-        (v18/*:: as any*/)
+        (v19/*:: as any*/)
       ],
       "storageKey": null
     },
@@ -1092,7 +1126,7 @@ return {
           "kind": "LinkedField",
           "name": "dispatchd",
           "plural": false,
-          "selections": (v19/*:: as any*/),
+          "selections": (v20/*:: as any*/),
           "storageKey": null
         },
         {
@@ -1102,7 +1136,7 @@ return {
           "kind": "LinkedField",
           "name": "merged",
           "plural": false,
-          "selections": (v19/*:: as any*/),
+          "selections": (v20/*:: as any*/),
           "storageKey": null
         }
       ],
@@ -1116,7 +1150,7 @@ return {
       "name": "tickets",
       "plural": true,
       "selections": [
-        (v20/*:: as any*/),
+        (v13/*:: as any*/),
         (v0/*:: as any*/),
         (v21/*:: as any*/),
         (v2/*:: as any*/),
@@ -1127,7 +1161,7 @@ return {
           "name": "title",
           "storageKey": null
         },
-        (v18/*:: as any*/),
+        (v19/*:: as any*/),
         {
           "alias": null,
           "args": null,
@@ -1155,9 +1189,9 @@ return {
         {
           "kind": "InlineFragment",
           "selections": [
+            (v18/*:: as any*/),
+            (v15/*:: as any*/),
             (v17/*:: as any*/),
-            (v14/*:: as any*/),
-            (v16/*:: as any*/),
             {
               "alias": null,
               "args": null,
@@ -1176,11 +1210,11 @@ return {
               "name": "resolution",
               "plural": false,
               "selections": [
-                (v20/*:: as any*/),
+                (v13/*:: as any*/),
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v15/*:: as any*/),
+                    (v16/*:: as any*/),
                     (v5/*:: as any*/)
                   ],
                   "type": "ResolvedDecision",
@@ -1273,7 +1307,7 @@ return {
               "name": "phase",
               "plural": false,
               "selections": [
-                (v20/*:: as any*/),
+                (v13/*:: as any*/),
                 {
                   "kind": "InlineFragment",
                   "selections": (v23/*:: as any*/),
@@ -1320,22 +1354,12 @@ return {
                   "type": "Running",
                   "abstractKey": null
                 },
-                {
-                  "kind": "InlineFragment",
-                  "selections": (v23/*:: as any*/),
-                  "type": "Blocked",
-                  "abstractKey": null
-                },
-                {
-                  "kind": "InlineFragment",
-                  "selections": (v23/*:: as any*/),
-                  "type": "Canceled",
-                  "abstractKey": null
-                },
+                (v31/*:: as any*/),
+                (v32/*:: as any*/),
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v31/*:: as any*/)
+                    (v33/*:: as any*/)
                   ],
                   "type": "ManualMerge",
                   "abstractKey": null
@@ -1343,7 +1367,7 @@ return {
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v33/*:: as any*/)
+                    (v35/*:: as any*/)
                   ],
                   "type": "MergeQueued",
                   "abstractKey": null
@@ -1351,7 +1375,7 @@ return {
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v33/*:: as any*/),
+                    (v35/*:: as any*/),
                     {
                       "alias": null,
                       "args": null,
@@ -1374,7 +1398,7 @@ return {
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v33/*:: as any*/),
+                    (v35/*:: as any*/),
                     {
                       "alias": null,
                       "args": null,
@@ -1389,24 +1413,17 @@ return {
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v33/*:: as any*/),
-                    (v34/*:: as any*/)
+                    (v35/*:: as any*/),
+                    (v36/*:: as any*/)
                   ],
                   "type": "Integrating",
                   "abstractKey": null
                 },
+                (v37/*:: as any*/),
                 {
                   "kind": "InlineFragment",
                   "selections": [
-                    (v7/*:: as any*/)
-                  ],
-                  "type": "Completed",
-                  "abstractKey": null
-                },
-                {
-                  "kind": "InlineFragment",
-                  "selections": [
-                    (v34/*:: as any*/),
+                    (v36/*:: as any*/),
                     {
                       "alias": null,
                       "args": null,
@@ -1415,7 +1432,7 @@ return {
                       "storageKey": null
                     },
                     (v29/*:: as any*/),
-                    (v32/*:: as any*/),
+                    (v34/*:: as any*/),
                     (v30/*:: as any*/),
                     (v7/*:: as any*/)
                   ],
@@ -1432,7 +1449,29 @@ return {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v13/*:: as any*/),
+            {
+              "alias": null,
+              "args": null,
+              "concreteType": null,
+              "kind": "LinkedField",
+              "name": "importedPhase",
+              "plural": false,
+              "selections": [
+                (v13/*:: as any*/),
+                (v31/*:: as any*/),
+                (v32/*:: as any*/),
+                (v37/*:: as any*/),
+                {
+                  "kind": "InlineFragment",
+                  "selections": [
+                    (v14/*:: as any*/)
+                  ],
+                  "type": "ImportedActive",
+                  "abstractKey": null
+                }
+              ],
+              "storageKey": null
+            },
             (v24/*:: as any*/),
             {
               "alias": null,
@@ -1446,8 +1485,6 @@ return {
             },
             (v25/*:: as any*/),
             (v26/*:: as any*/),
-            (v7/*:: as any*/),
-            (v8/*:: as any*/),
             (v27/*:: as any*/),
             (v28/*:: as any*/),
             {
@@ -1471,6 +1508,6 @@ return {
 };
 })();
 
-(node as any).hash = "e2476f7f56c1350c5b07b9782ef58e70";
+(node as any).hash = "bbf97d351b693bcca9d00c6f06a3c8b8";
 
 export default node;

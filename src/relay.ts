@@ -83,18 +83,26 @@ function row(t: Data): Ticket & { id: number } {
     auto: t.dispatch === "AUTOMATIC",
     events: t.events?.map((x) => ({ ...x })),
   };
-  if (t.stage)
-    return {
-      ...r,
-      imported: true,
-      column: t.stage,
-      status: t.stage === "ready" || t.stage === "arch" ? "queued" : t.stage,
-      worktree: opt(t.worktree),
-      result: opt(t.result),
-      wait: opt(t.reason),
-      blockedOn: t.stage === "blocked" ? opt(t.reason) : undefined,
-      canceledOn: t.stage === "canceled" ? opt(t.reason) : undefined,
-    };
+  if (t.importedPhase) {
+    const p = t.importedPhase;
+    const item = { ...r, imported: true, worktree: opt(t.worktree) };
+    switch (p.__typename) {
+      case "ImportedActive":
+        return {
+          ...item,
+          column: p.stage,
+          status: p.stage === "ready" || p.stage === "arch" ? "queued" : p.stage,
+        };
+      case "Blocked":
+        return { ...item, status: "blocked", blockedOn: p.reason, wait: p.reason };
+      case "Canceled":
+        return { ...item, status: "canceled", canceledOn: p.reason, wait: p.reason };
+      case "Completed":
+        return { ...item, status: "done", result: opt(p.result) };
+      default:
+        throw Error("지원하지 않는 외부 작업 상태");
+    }
+  }
   if (t.resolution) {
     const d = t.resolution;
     return {

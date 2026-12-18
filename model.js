@@ -55,4 +55,38 @@ export function validate(l) {
     seen.add(id);
   }
   l.forEach((t) => visit(t.id));
+  const decisions = new Map(l.filter((t) => t.kind === "결정").map((t) => [t.id, t]));
+  const checked = new Set();
+  function replacement(id) {
+    if (checked.has(id)) return;
+    if (stack.has(id)) throw Error("결정 대체 관계가 순환합니다");
+    const decision = decisions.get(id);
+    if (!decision) throw Error("유효하지 않은 결정 참조");
+    stack.add(id);
+    for (const code of decision.supersedes?.match(/U-\d+/g) || [])
+      replacement(Number(code.slice(2)));
+    stack.delete(id);
+    checked.add(id);
+  }
+  for (const id of decisions.keys()) replacement(id);
+  for (const t of l) {
+    if (
+      t.managed &&
+      (t.kind !== "작업" ||
+        !["running", "merging"].includes(t.status) ||
+        !t.startedAt ||
+        t.error ||
+        t.mergedAt)
+    )
+      throw Error("자동 실행 상태 오류");
+    if (t.managed && t.status === "merging" && (!t.head || !t.localBranch || !t.queuedAt))
+      throw Error("병합 후보 정보가 없습니다");
+    if (t.gate && (!t.managed || t.status !== "merging"))
+      throw Error("병합 대기 중인 자동 작업만 검증할 수 있습니다");
+    if (t.gate && t.gate.state !== "merge" && (t.gate.commit || t.gate.mergeAt))
+      throw Error("병합 시작 전에는 병합 커밋을 지정할 수 없습니다");
+    if (t.mergedAt && !t.mergeCommit) throw Error("병합 완료 커밋이 없습니다");
+    if (t.mergeCommit && (t.status !== "done" || !t.mergedAt || !t.startedAt || !t.localBranch))
+      throw Error("병합 완료 기록 오류");
+  }
 }

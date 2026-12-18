@@ -185,6 +185,7 @@ test("parallel gates use isolated slots and cumulative trees; upstream failure i
         title: "T" + n,
         status: "merging",
         managed: true,
+        queuedAt: Date.now(),
         localBranch: "task" + n,
         head,
         paths: "f" + n,
@@ -327,4 +328,78 @@ test("GraphQL discovers registered project keys and rejects unknown projects", a
   );
   const result = graph.request({ query: '{ project(key:"unknown") { id } }' });
   assert.ok(result.errors?.length);
+});
+
+test("invalid run, gate, and replacement graphs roll back atomically", () => {
+  const before = read();
+  const task = {
+    id: before.tickets.length + 1,
+    kind: "작업",
+    title: "test",
+    area: "test",
+    paths: "",
+    deps: [],
+    status: "queued",
+  };
+  for (const [patch, pattern] of [
+    [{ managed: true, startedAt: 1 }, /자동 실행/],
+    [{ status: "merging", managed: true, startedAt: 1 }, /병합 후보/],
+    [{ gate: { state: "gate" } }, /병합 대기/],
+    [{ mergeCommit: "abc", status: "done" }, /병합 완료/],
+    [{ mergedAt: 2, status: "done" }, /병합 완료/],
+    [{ status: "running", managed: true, startedAt: 1, error: "failed" }, /자동 실행/],
+  ]) {
+    assert.throws(() => update((b) => b.tickets.push({ ...task, ...patch })), pattern);
+  }
+  assert.throws(
+    () =>
+      update((b) => {
+        const d = { ...task, kind: "결정" };
+        b.tickets.push(
+          { ...d, supersedes: "U-" + (d.id + 1) },
+          { ...d, id: d.id + 1, supersedes: "U-" + d.id },
+        );
+      }),
+    /대체 관계가 순환/,
+  );
+  assert.deepEqual(read(), before);
+});
+
+test("resuming a failed worker manually does not resurrect its run", () => {
+  const id = read().tickets.length + 1;
+  const task = {
+    id,
+    kind: "작업",
+    title: "manual",
+    area: "test",
+    paths: "unique/manual",
+    deps: [],
+    note: "",
+    auto: false,
+    status: "blocked",
+    startedAt: 123,
+    error: "failed",
+    events: [{ time: 123, text: "failed" }],
+  };
+  update((b) => b.tickets.push(task));
+  const manual = save({ ticket: { ...task, status: "running" } }).tickets.at(-1);
+  assert.equal(manual.managed, false);
+  assert.equal(manual.startedAt, undefined);
+  assert.equal(manual.events.length, 1);
+  const merging = save({ ticket: { ...manual, status: "merging" } }).tickets.at(-1);
+  assert.equal(merging.managed, false);
+});
+
+test("GraphQL restricts host, result and reason to their respective variants", async () => {
+  const { api } = await import("./graphql.js");
+  const graph = api(() => JSON.stringify(read()));
+  for (const fields of [
+    "timings { host }",
+    "timings { ... on MergeTiming { host } }",
+    "tickets { ... on ImportedTicket { importedPhase { ... on Completed { reason } } } }",
+    "tickets { ... on ImportedTicket { importedPhase { ... on Blocked { result } } } }",
+  ]) {
+    const response = graph.request({ query: '{project(key:"LOCAL"){' + fields + "}}" });
+    assert.match(response.errors?.[0].message, /Cannot query field/);
+  }
 });

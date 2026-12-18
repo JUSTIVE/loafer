@@ -25,7 +25,8 @@ const execution=["queuedAt","mergedAt","worktree","localBranch","head","mergeCom
 const gateKeys=["state","slot","start","finished","step","tree","key","mergeAt","commit"]
 const tasks=["agent","brief","arch","archNote","mergeCondition","blockedOn","result"]
 function writeRun(t,prev){
- if(!t.startedAt)return
+ // Manual edits must never reopen or overwrite a finished worker run.
+ if(!t.startedAt || (prev && !prev.managed && !t.managed && prev.startedAt===t.startedAt))return
  const info={...t,queuedAt:t.queuedAt??t.prAt,mergeCommit:t.mergeCommit||null}
  const id=stmt(`INSERT INTO runs(ticket,startedAt,${execution}) VALUES(?,?,${execution.map(()=>"?")})
  ON CONFLICT(ticket,startedAt) DO UPDATE SET ${execution.map(k=>k+"=excluded."+k)} RETURNING id`).get(t.id,t.startedAt,...fields(info,execution)).id
@@ -96,6 +97,10 @@ export function load(){
  for(const {id,ticket,...data} of rows("SELECT * FROM runs WHERE id IN (SELECT MAX(id) FROM runs GROUP BY ticket)")){
  const t=byId.get(ticket)
  latest.set(id,t)
+ if(data.error && (t.status!=="blocked" || t.blockedOn)){
+   Object.assign(t,{managed:false,events:[]})
+   continue
+ }
  Object.assign(t,data,{managed:["running","merging"].includes(t.status)&&!data.error&&!data.mergedAt,events:[]})
  }
  for(const {run,time,text} of rows("SELECT * FROM run_events WHERE run IN (SELECT MAX(id) FROM runs GROUP BY ticket) ORDER BY run,seq"))latest.get(run)?.events.push({time,text})
@@ -111,6 +116,7 @@ function initialize(){
  const board=legacy?JSON.parse(db.prepare("SELECT data FROM board WHERE id=1").get().data):JSON.parse(readFileSync("project.json","utf8"))
  board.rev??=0;board.menus??=[]
  board.tickets=board.tickets.map((t,i)=>({id:i+1,status:"queued",kind:"작업",area:"기획",deps:[],note:"",paths:"",...t,startedAt:t.startedAt??(t.managed?Date.now():undefined),auto:t.kind!=="결정"&&(t.auto??!legacy)}))
+ for(const t of board.tickets)if(t.managed && t.status==="merging")t.queuedAt??=t.prAt
  db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"))
  persist(board)
  const runtime=resolve(process.env.LOAFER_RUNTIME||".loafer-services")

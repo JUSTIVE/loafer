@@ -558,7 +558,7 @@ function App() {
       <label>
         {label}
         {opts ? (
-          <select {...props}>
+          <select {...props} disabled={key === "kind" && edit.id != null}>
             {Object.entries(opts).map(([k, n]) => (
               <option key={k} value={k}>
                 {n}

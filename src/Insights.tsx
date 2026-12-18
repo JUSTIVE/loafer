@@ -72,13 +72,16 @@ export function StagePanel({
 }) {
   const [selected, setHost] = useState<string | null>(null);
   const hosts = [
-    ...new Set(steps.flatMap((s) => (s.phase === "GATE" && s.host ? [s.host] : []))),
+    ...new Set(steps.flatMap((s) => (s.__typename === "GateTiming" && s.host ? [s.host] : []))),
   ].sort((a, b) => Number(a === "LOCAL") - Number(b === "LOCAL") || a.localeCompare(b));
   const host = selected && hosts.includes(selected) ? selected : null;
   const order = ["rebase", "pr_create", "pr_merge"];
   const rows = steps
-    .filter((s) => !phase || s.phase === phase)
-    .filter((s) => phase !== "GATE" || host === null || s.host === host);
+    .filter((s) => !phase || s.__typename === (phase === "GATE" ? "GateTiming" : "MergeTiming"))
+    .filter(
+      (s) =>
+        phase !== "GATE" || host === null || (s.__typename === "GateTiming" && s.host === host),
+    );
   if (phase === "MERGE") rows.sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
   const totals = rows.filter((r) => r.stage.endsWith("_total"));
   const parts = rows.filter((r) => !r.stage.endsWith("_total"));
@@ -98,7 +101,7 @@ export function StagePanel({
       return (
         <div
           className="step-row"
-          key={r.stage}
+          key={[r.tool, r.stage, r.__typename === "GateTiming" ? r.host : ""].join(":")}
           title={
             r.stage +
             " · 표본 " +

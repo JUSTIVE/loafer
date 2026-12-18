@@ -6,10 +6,10 @@ import { StagePanel, type Steps } from "./Insights";
 test("실행 위치는 게이트에만 적용하고 병합 단계는 따로 표시한다", async () => {
   const base = { tool: "train_gate", lastAt: 100, n: 3, last: 2, median: 3, p90: 4 };
   const steps: Steps = [
-    { ...base, stage: "install", phase: "GATE", host: "runner-42" },
-    { ...base, stage: "lint", phase: "GATE", host: "LOCAL" },
-    { ...base, stage: "pr_merge", phase: "MERGE", host: null },
-    { ...base, stage: "select", phase: null, host: null },
+    { ...base, stage: "install", __typename: "GateTiming", host: "runner-42" },
+    { ...base, stage: "lint", __typename: "GateTiming", host: "LOCAL" },
+    { ...base, stage: "pr_merge", __typename: "MergeTiming" },
+    { ...base, stage: "select", __typename: "GeneralTiming" },
   ];
   const el = document.createElement("div");
   const root = createRoot(el);

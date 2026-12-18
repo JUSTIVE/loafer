@@ -75,24 +75,26 @@ type ImportedTicket implements Ticket & Node {
  priority: Int!
  note: String!
  dependencies: [Ticket!]!
- stage: ImportedStage!
+ importedPhase: ImportedPhase!
  paths: [String!]!
  fileDependencies: [ImportedTicket!]!
  agent: String
  brief: String
- result: String
- reason: String
  archNote: String
  mergeCondition: String
  decisionRef: String
  worktree: String
 }
-enum ImportedStage { queued ready arch running merging blocked done canceled }
+union ImportedPhase = ImportedActive | Blocked | Completed | Canceled
+enum ImportedActiveStage { queued ready arch running merging }
+type ImportedActive { stage: ImportedActiveStage! }
 type Menu implements Node { id: ID! name: String! area: String! }
 type Service { online: Boolean! paused: Boolean! max: Int! slots: Int autoMerge: Boolean! lastRun: Float error: String base: String unavailable: String }
 type Services { dispatchd: Service! merged: Service! }
-enum TimingPhase { GATE MERGE }
-type StageTiming { phase:TimingPhase host:ID lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! }
+interface StageTiming { lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! }
+type GateTiming implements StageTiming { lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! host:ID! }
+type MergeTiming implements StageTiming { lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! }
+type GeneralTiming implements StageTiming { lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! }
 type LedgerEntry { code: String! day: String! quote: String! summary: String! compressed: Boolean! scopes: [String!]! refs: [String!]! supersedes: [String!]! }
 type ThroughputHour { at: Float! merged:Int! failures:Int! peak:Int mergedCodes:[String!]! failedCodes:[String!]! }
 type ExecutionSpan {code:String! attempts:Int! result:String! reason:String gateStart:Float gateEnd:Float waitStart:Float waitEnd:Float mergeStart:Float mergeEnd:Float}
