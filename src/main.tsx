@@ -93,6 +93,7 @@ export type Ticket = {
   managed?: boolean;
   startedAt?: number;
   mergedAt?: number;
+  closedAt?: number;
   queuedAt?: number;
   mergeWait?: string;
   mergeCommit?: string;
@@ -531,7 +532,7 @@ function App() {
   function column(s: string) {
     const rows = group(s).sort((a, b) =>
       s === "done" || s === "canceled"
-        ? (b.mergedAt || 0) - (a.mergedAt || 0) || b.id - a.id
+        ? (b.closedAt || 0) - (a.closedAt || 0) || b.id - a.id
         : s === "merging"
           ? (a.gateOrder ?? Infinity) - (b.gateOrder ?? Infinity) ||
             (a.priority ?? 9) - (b.priority ?? 9) ||

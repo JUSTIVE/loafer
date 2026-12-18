@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<72febe306e4b174e016ec36c815d5a24>>
+ * @generated SignedSource<<24d875c3579e6f7892cd94251255c6a2>>
  * @lightSyntaxTransform
  */
 
@@ -15,6 +15,7 @@ export type BoardData_importedTicket$data = {
   readonly agent?: string | null | undefined;
   readonly archNote?: string | null | undefined;
   readonly briefPreview?: string | null | undefined;
+  readonly closedAt?: number | null | undefined;
   readonly decisionRef?: string | null | undefined;
   readonly fileDependencies?: ReadonlyArray<{
     readonly id: string;
@@ -74,6 +75,13 @@ return {
     {
       "kind": "InlineFragment",
       "selections": [
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "closedAt",
+          "storageKey": null
+        },
         {
           "alias": null,
           "args": null,
@@ -266,6 +274,6 @@ return {
 };
 })();
 
-(node as any).hash = "753904f991f3e018bd813863cf2267df";
+(node as any).hash = "a9b3c7c39977bf98dc22a6cc5a7c9e83";
 
 export default node;

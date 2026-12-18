@@ -78,6 +78,7 @@ type ImportedTicket implements Ticket & Node {
  note: String!
  dependencies: [Ticket!]!
  importedPhase: ImportedPhase!
+ closedAt: Float
  mergePosition: ImportedMergePosition
  paths: [String!]!
  pathSummary: ImportedPathSummary!

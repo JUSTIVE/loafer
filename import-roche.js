@@ -1,7 +1,7 @@
 import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
-import { openSnapshotWriter } from "./importedProject.js";
+import { openSnapshotWriter, recordClosures } from "./importedProject.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS edges(ticket INTEGER REFERENCES items,target INTEGER 
 CREATE TABLE IF NOT EXISTS unresolved(ticket INTEGER REFERENCES items,code TEXT,kind TEXT,PRIMARY KEY(ticket,code,kind));
 CREATE TABLE IF NOT EXISTS ticket_keys(code TEXT PRIMARY KEY,number INTEGER UNIQUE NOT NULL);
 INSERT OR IGNORE INTO ticket_keys SELECT code,id FROM items;
+CREATE TABLE IF NOT EXISTS closures(code TEXT PRIMARY KEY,at INTEGER NOT NULL);
+CREATE TEMP TABLE previous AS SELECT code,stage FROM items;
 DELETE FROM unresolved;DELETE FROM edges; DELETE FROM paths; DELETE FROM merge_positions; DELETE FROM items; DELETE FROM queues; DELETE FROM snapshot;`);
 db.exec(
   "CREATE TABLE IF NOT EXISTS timings(tool TEXT,stage TEXT,n INTEGER,last REAL,median REAL,p90 REAL,PRIMARY KEY(tool,stage)); DELETE FROM timings",
@@ -178,6 +180,11 @@ for (const q of queues) {
       insertMerge.run(ids.get(t.id), c.merge_rank, c.gate_state ?? null, c.gate_slot ?? null);
   }
 }
+recordClosures(
+  db,
+  board.cards.filter((c) => c.merged_ts).map((c) => [c.id, c.merged_ts * 1000]),
+  Date.now(),
+);
 const path = db.prepare("INSERT OR IGNORE INTO paths VALUES(?,?)");
 const edge = db.prepare("INSERT OR IGNORE INTO edges VALUES(?,?,?)");
 for (const t of tasks) {

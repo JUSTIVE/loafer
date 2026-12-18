@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<07899b1f76d92c830de9107102c5918f>>
+ * @generated SignedSource<<9b8495e02c35bad6129ae863f4b31bb7>>
  * @lightSyntaxTransform
  */
 
@@ -20,6 +20,7 @@ export type BoardData_history$data = {
       readonly archNote?: string | null | undefined;
       readonly area: string;
       readonly briefPreview?: string | null | undefined;
+      readonly closedAt?: number | null | undefined;
       readonly code: string;
       readonly decisionRef?: string | null | undefined;
       readonly dependencies: ReadonlyArray<{
@@ -227,6 +228,13 @@ return {
                 {
                   "kind": "InlineFragment",
                   "selections": [
+                    {
+                      "alias": null,
+                      "args": null,
+                      "kind": "ScalarField",
+                      "name": "closedAt",
+                      "storageKey": null
+                    },
                     {
                       "alias": null,
                       "args": null,

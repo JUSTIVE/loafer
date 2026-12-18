@@ -246,6 +246,7 @@ export const reports = graphql`
 export const importedTicket = graphql`
   fragment BoardData_importedTicket on Ticket {
     ... on ImportedTicket {
+    closedAt
     mergePosition {
       position
       state

@@ -14,6 +14,15 @@ export function openSnapshotWriter(file) {
   return db;
 }
 
+export function recordClosures(db, merges, now) {
+  const merged = db.prepare("INSERT OR REPLACE INTO closures VALUES(?,?)");
+  for (const [code, at] of merges) merged.run(code, at);
+  db.prepare(
+    `INSERT OR IGNORE INTO closures SELECT items.code,? FROM items JOIN previous USING(code) WHERE ${ARCHIVED} AND previous.stage NOT IN ('done','canceled')`,
+  ).run(now);
+  db.exec(`DELETE FROM closures WHERE code NOT IN (SELECT code FROM items WHERE ${ARCHIVED})`);
+}
+
 export function openSnapshots() {
   const opened = new Map();
   return {
@@ -62,6 +71,14 @@ function ticketReader(db, key) {
           : [],
       ),
   );
+  const closures = lazy(
+    () =>
+      new Map(
+        hasTable(db, "closures")
+          ? db.prepare("SELECT code,at FROM closures").all().map(({ code, at }) => [code, at])
+          : [],
+      ),
+  );
   function select(clause, ...params) {
     const rows = db.prepare(SELECT_ITEMS + clause).all(...params);
     const batch = rows.filter((row) => !loaded.has(row.id)).map((row) => row.id);
@@ -96,6 +113,7 @@ function ticketReader(db, key) {
         number: row.id,
         importedPhase: phase(row),
         briefPreview: row.brief?.slice(0, 240),
+        closedAt: () => closures().get(row.code),
         mergePosition: () => mergePositions().get(row.id),
         paths: ownPaths,
         pathSummary: () => ({ first: ownPaths()[0], count: ownPaths().length }),

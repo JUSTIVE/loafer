@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<5c5c2b68c8079a6785d9d7d4ea4bffcd>>
+ * @generated SignedSource<<e9b054cbf029fcdf8a370ef48cee8ad1>>
  * @lightSyntaxTransform
  */
 
@@ -55,6 +55,7 @@ export type BoardData_project$data = {
         readonly archNote?: string | null | undefined;
         readonly area: string;
         readonly briefPreview?: string | null | undefined;
+        readonly closedAt?: number | null | undefined;
         readonly code: string;
         readonly decisionRef?: string | null | undefined;
         readonly dependencies: ReadonlyArray<{
@@ -113,6 +114,7 @@ export type BoardData_project$data = {
     readonly area: string;
     readonly brief?: string | null | undefined;
     readonly briefPreview?: string | null | undefined;
+    readonly closedAt?: number | null | undefined;
     readonly code: string;
     readonly compressed?: boolean;
     readonly decisionRef?: string | null | undefined;
@@ -562,6 +564,13 @@ v27 = {
 v28 = {
   "kind": "InlineFragment",
   "selections": [
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "closedAt",
+      "storageKey": null
+    },
     {
       "alias": null,
       "args": null,

@@ -528,6 +528,29 @@ test("imported history pages resolve links across pages and stay readable during
   }
 });
 
+test("closures keep merge times, stamp unmerged transitions once, and drop reopened tickets", async () => {
+  const { recordClosures } = await import("./importedProject.js");
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE items(code TEXT,stage TEXT);
+    CREATE TABLE previous(code TEXT,stage TEXT);
+    CREATE TABLE closures(code TEXT PRIMARY KEY,at INTEGER NOT NULL);
+    INSERT INTO items VALUES ('merged','done'),('manual','canceled'),('old','done'),('reopened','queued');
+    INSERT INTO previous VALUES ('merged','merging'),('manual','blocked'),('old','done'),('reopened','done');
+    INSERT INTO closures VALUES ('reopened',1);
+  `);
+  const closures = () =>
+    Object.fromEntries(
+      db.prepare("SELECT code,at FROM closures").all().map(({ code, at }) => [code, at]),
+    );
+  recordClosures(db, [["merged", 50]], 100);
+  assert.deepEqual(closures(), { merged: 50, manual: 100 });
+  recordClosures(db, [["merged", 50]], 200);
+  assert.deepEqual(closures(), { merged: 50, manual: 100 });
+  db.close();
+});
+
 test("invalid run, gate, and replacement graphs roll back atomically", () => {
   const before = read();
   const task = {

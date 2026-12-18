@@ -129,9 +129,9 @@ function row(t: Data): Ticket & { id: number } {
       case "Blocked":
         return { ...item, status: "blocked", blockedOn: p.reason, wait: p.reason };
       case "Canceled":
-        return { ...item, status: "canceled", canceledOn: p.reason, wait: p.reason };
+        return { ...item, status: "canceled", closedAt: opt(t.closedAt), canceledOn: p.reason, wait: p.reason };
       case "Completed":
-        return { ...item, status: "done", result: opt(p.result) };
+        return { ...item, status: "done", closedAt: opt(t.closedAt), result: opt(p.result) };
       default:
         throw Error("지원하지 않는 외부 작업 상태");
     }
@@ -189,6 +189,7 @@ function row(t: Data): Ticket & { id: number } {
         result: opt(p.result),
         mergeCommit: p.commit,
         mergedAt: p.mergedAt,
+        closedAt: p.mergedAt,
         startedAt: p.startedAt,
         localBranch: p.branch,
         worktree: opt(p.worktree),
