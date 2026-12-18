@@ -5,7 +5,7 @@
     content="width=device-width,initial-scale=1"
   /><title>Loafer</title>
   <script>
-    document.documentElement.style.colorScheme = localStorage.getItem("loafer-theme") === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = document.documentElement.style.colorScheme = localStorage.getItem("loafer-theme") === "light" ? "light" : "dark";
   </script>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>

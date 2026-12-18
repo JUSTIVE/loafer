@@ -91,7 +91,22 @@ enum ImportedStage { queued ready arch running merging blocked done canceled }
 type Menu implements Node { id: ID! name: String! area: String! }
 type Service { online: Boolean! paused: Boolean! max: Int! slots: Int autoMerge: Boolean! lastRun: Float error: String base: String unavailable: String }
 type Services { dispatchd: Service! merged: Service! }
-type Project implements Node { id: ID! name: String! rev: Int! importedAt: Float spec: String menus: [Menu!]! services: Services tickets: [Ticket!]! }
+enum TimingPhase { GATE MERGE }
+enum TimingHost { M1 LOCAL }
+type StageTiming { phase:TimingPhase host:TimingHost lastAt:Float tool: String! stage: String! n: Int! last: Float! median: Float! p90: Float! }
+type LedgerEntry { code: String! day: String! quote: String! summary: String! compressed: Boolean! scopes: [String!]! refs: [String!]! supersedes: [String!]! }
+type ThroughputHour { at: Float! merged:Int! failures:Int! peak:Int mergedCodes:[String!]! failedCodes:[String!]! }
+type ExecutionSpan {code:String! attempts:Int! result:String! reason:String gateStart:Float gateEnd:Float waitStart:Float waitEnd:Float mergeStart:Float mergeEnd:Float}
+type QueueStats {name:String! day:Int! week:Int! median:Float p90:Float failed:Int! attempts:Int!}
+type FailureStats {kind:String! name:String! n:Int!}
+type RetryStats {code:String! attempts:Int! failed:Int! merges:Int!}
+type SlowItem {code:String! kind:String! age:Float!}
+type MergeDashboard {at:Float! goal:Int! hour:Int! day:Int! waitMedian:Float waitP90:Float gateAttempts:Int! gateFailed:Int! mergeAttempts:Int! mergeFailed:Int! hours:[ThroughputHour!]! timeline:[ExecutionSpan!]! queues:[QueueStats!]! failures:[FailureStats!]! retries:[RetryStats!]! slow:[SlowItem!]!}
+enum LinkKind { DEPENDENCY FILE }
+type DependencyNode {code:String! layer:Int! ready:Boolean! frontier:Int ghost:String reasons:[String!]!}
+type DependencyLink {source:String! target:String! kind:LinkKind!}
+type DependencyGraph { nodes:[DependencyNode!]! edges:[DependencyLink!]! }
+type Project implements Node { graph:DependencyGraph dashboard:MergeDashboard ledger: [LedgerEntry!]! timings: [StageTiming!]! id: ID! name: String! rev: Int! importedAt: Float spec: String menus: [Menu!]! services: Services tickets: [Ticket!]! }
 enum ProjectKey { LOCAL ROCHE }
 type Query { project(key: ProjectKey!): Project! node(id: ID!): Node hasRoche: Boolean! }
 type Subscription { projectChanged: Project! }

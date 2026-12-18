@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<7476b427b9c8d673046b92ffcecbb1d2>>
+ * @generated SignedSource<<705faa4dd38ca7708e13e97153562bba>>
  * @lightSyntaxTransform
  */
 
@@ -10,15 +10,100 @@
 import { ConcreteRequest } from 'relay-runtime';
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
+export type LinkKind = "DEPENDENCY" | "FILE";
 export type ProjectKey = "LOCAL" | "ROCHE";
+export type TimingHost = "LOCAL" | "M1";
+export type TimingPhase = "GATE" | "MERGE";
 export type BoardDataQuery$variables = {
   key: ProjectKey;
 };
 export type BoardDataQuery$data = {
   readonly hasRoche: boolean;
   readonly project: {
+    readonly dashboard: {
+      readonly at: number;
+      readonly day: number;
+      readonly failures: ReadonlyArray<{
+        readonly kind: string;
+        readonly n: number;
+        readonly name: string;
+      }>;
+      readonly gateAttempts: number;
+      readonly gateFailed: number;
+      readonly goal: number;
+      readonly hour: number;
+      readonly hours: ReadonlyArray<{
+        readonly at: number;
+        readonly failedCodes: ReadonlyArray<string>;
+        readonly failures: number;
+        readonly merged: number;
+        readonly mergedCodes: ReadonlyArray<string>;
+        readonly peak: number | null | undefined;
+      }>;
+      readonly mergeAttempts: number;
+      readonly mergeFailed: number;
+      readonly queues: ReadonlyArray<{
+        readonly attempts: number;
+        readonly day: number;
+        readonly failed: number;
+        readonly median: number | null | undefined;
+        readonly name: string;
+        readonly p90: number | null | undefined;
+        readonly week: number;
+      }>;
+      readonly retries: ReadonlyArray<{
+        readonly attempts: number;
+        readonly code: string;
+        readonly failed: number;
+        readonly merges: number;
+      }>;
+      readonly slow: ReadonlyArray<{
+        readonly age: number;
+        readonly code: string;
+        readonly kind: string;
+      }>;
+      readonly timeline: ReadonlyArray<{
+        readonly attempts: number;
+        readonly code: string;
+        readonly gateEnd: number | null | undefined;
+        readonly gateStart: number | null | undefined;
+        readonly mergeEnd: number | null | undefined;
+        readonly mergeStart: number | null | undefined;
+        readonly reason: string | null | undefined;
+        readonly result: string;
+        readonly waitEnd: number | null | undefined;
+        readonly waitStart: number | null | undefined;
+      }>;
+      readonly waitMedian: number | null | undefined;
+      readonly waitP90: number | null | undefined;
+    } | null | undefined;
+    readonly graph: {
+      readonly edges: ReadonlyArray<{
+        readonly kind: LinkKind;
+        readonly source: string;
+        readonly target: string;
+      }>;
+      readonly nodes: ReadonlyArray<{
+        readonly code: string;
+        readonly frontier: number | null | undefined;
+        readonly ghost: string | null | undefined;
+        readonly layer: number;
+        readonly ready: boolean;
+        readonly reasons: ReadonlyArray<string>;
+      }>;
+    } | null | undefined;
     readonly id: string;
     readonly importedAt: number | null | undefined;
+    readonly ledger: ReadonlyArray<{
+      readonly code: string;
+      readonly compressed: boolean;
+      readonly day: string;
+      readonly quote: string;
+      readonly refs: ReadonlyArray<string>;
+      readonly scopes: ReadonlyArray<string>;
+      readonly summary: string;
+      readonly supersedes: ReadonlyArray<string>;
+    }>;
     readonly menus: ReadonlyArray<{
       readonly area: string;
       readonly id: string;
@@ -195,6 +280,17 @@ export type BoardDataQuery$data = {
       readonly title: string;
       readonly worktree?: string | null | undefined;
     }>;
+    readonly timings: ReadonlyArray<{
+      readonly host: TimingHost | null | undefined;
+      readonly last: number;
+      readonly lastAt: number | null | undefined;
+      readonly median: number;
+      readonly n: number;
+      readonly p90: number;
+      readonly phase: TimingPhase | null | undefined;
+      readonly stage: string;
+      readonly tool: string;
+    }>;
   };
 };
 export type BoardDataQuery = {
@@ -249,24 +345,553 @@ v6 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "importedAt",
+  "name": "code",
   "storageKey": null
 },
 v7 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "spec",
+  "name": "kind",
   "storageKey": null
 },
 v8 = {
+  "alias": null,
+  "args": null,
+  "concreteType": "DependencyGraph",
+  "kind": "LinkedField",
+  "name": "graph",
+  "plural": false,
+  "selections": [
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "DependencyNode",
+      "kind": "LinkedField",
+      "name": "nodes",
+      "plural": true,
+      "selections": [
+        (v6/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "layer",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "ready",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "frontier",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "ghost",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "reasons",
+          "storageKey": null
+        }
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "DependencyLink",
+      "kind": "LinkedField",
+      "name": "edges",
+      "plural": true,
+      "selections": [
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "source",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "target",
+          "storageKey": null
+        },
+        (v7/*:: as any*/)
+      ],
+      "storageKey": null
+    }
+  ],
+  "storageKey": null
+},
+v9 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "at",
+  "storageKey": null
+},
+v10 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "day",
+  "storageKey": null
+},
+v11 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "attempts",
+  "storageKey": null
+},
+v12 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "result",
+  "storageKey": null
+},
+v13 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "reason",
+  "storageKey": null
+},
+v14 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "median",
+  "storageKey": null
+},
+v15 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "p90",
+  "storageKey": null
+},
+v16 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "failed",
+  "storageKey": null
+},
+v17 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "n",
+  "storageKey": null
+},
+v18 = {
+  "alias": null,
+  "args": null,
+  "concreteType": "MergeDashboard",
+  "kind": "LinkedField",
+  "name": "dashboard",
+  "plural": false,
+  "selections": [
+    (v9/*:: as any*/),
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "goal",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "hour",
+      "storageKey": null
+    },
+    (v10/*:: as any*/),
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "waitMedian",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "waitP90",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "gateAttempts",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "gateFailed",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "mergeAttempts",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "mergeFailed",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "ThroughputHour",
+      "kind": "LinkedField",
+      "name": "hours",
+      "plural": true,
+      "selections": [
+        (v9/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "merged",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "failures",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "peak",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "mergedCodes",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "failedCodes",
+          "storageKey": null
+        }
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "ExecutionSpan",
+      "kind": "LinkedField",
+      "name": "timeline",
+      "plural": true,
+      "selections": [
+        (v6/*:: as any*/),
+        (v11/*:: as any*/),
+        (v12/*:: as any*/),
+        (v13/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "gateStart",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "gateEnd",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "waitStart",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "waitEnd",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "mergeStart",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "mergeEnd",
+          "storageKey": null
+        }
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "QueueStats",
+      "kind": "LinkedField",
+      "name": "queues",
+      "plural": true,
+      "selections": [
+        (v4/*:: as any*/),
+        (v10/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "week",
+          "storageKey": null
+        },
+        (v14/*:: as any*/),
+        (v15/*:: as any*/),
+        (v16/*:: as any*/),
+        (v11/*:: as any*/)
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "FailureStats",
+      "kind": "LinkedField",
+      "name": "failures",
+      "plural": true,
+      "selections": [
+        (v7/*:: as any*/),
+        (v4/*:: as any*/),
+        (v17/*:: as any*/)
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "RetryStats",
+      "kind": "LinkedField",
+      "name": "retries",
+      "plural": true,
+      "selections": [
+        (v6/*:: as any*/),
+        (v11/*:: as any*/),
+        (v16/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "merges",
+          "storageKey": null
+        }
+      ],
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "SlowItem",
+      "kind": "LinkedField",
+      "name": "slow",
+      "plural": true,
+      "selections": [
+        (v6/*:: as any*/),
+        (v7/*:: as any*/),
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "age",
+          "storageKey": null
+        }
+      ],
+      "storageKey": null
+    }
+  ],
+  "storageKey": null
+},
+v19 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "stage",
+  "storageKey": null
+},
+v20 = {
+  "alias": null,
+  "args": null,
+  "concreteType": "StageTiming",
+  "kind": "LinkedField",
+  "name": "timings",
+  "plural": true,
+  "selections": [
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "phase",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "host",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "lastAt",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "tool",
+      "storageKey": null
+    },
+    (v19/*:: as any*/),
+    (v17/*:: as any*/),
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "last",
+      "storageKey": null
+    },
+    (v14/*:: as any*/),
+    (v15/*:: as any*/)
+  ],
+  "storageKey": null
+},
+v21 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "quote",
+  "storageKey": null
+},
+v22 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "summary",
+  "storageKey": null
+},
+v23 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "compressed",
+  "storageKey": null
+},
+v24 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "scopes",
+  "storageKey": null
+},
+v25 = {
+  "alias": null,
+  "args": null,
+  "concreteType": "LedgerEntry",
+  "kind": "LinkedField",
+  "name": "ledger",
+  "plural": true,
+  "selections": [
+    (v6/*:: as any*/),
+    (v10/*:: as any*/),
+    (v21/*:: as any*/),
+    (v22/*:: as any*/),
+    (v23/*:: as any*/),
+    (v24/*:: as any*/),
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "refs",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "supersedes",
+      "storageKey": null
+    }
+  ],
+  "storageKey": null
+},
+v26 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "importedAt",
+  "storageKey": null
+},
+v27 = {
+  "alias": null,
+  "args": null,
+  "kind": "ScalarField",
+  "name": "spec",
+  "storageKey": null
+},
+v28 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "area",
   "storageKey": null
 },
-v9 = {
+v29 = {
   "alias": null,
   "args": null,
   "concreteType": "Menu",
@@ -276,11 +901,11 @@ v9 = {
   "selections": [
     (v3/*:: as any*/),
     (v4/*:: as any*/),
-    (v8/*:: as any*/)
+    (v28/*:: as any*/)
   ],
   "storageKey": null
 },
-v10 = [
+v30 = [
   {
     "alias": null,
     "args": null,
@@ -345,7 +970,7 @@ v10 = [
     "storageKey": null
   }
 ],
-v11 = {
+v31 = {
   "alias": null,
   "args": null,
   "concreteType": "Services",
@@ -360,7 +985,7 @@ v11 = {
       "kind": "LinkedField",
       "name": "dispatchd",
       "plural": false,
-      "selections": (v10/*:: as any*/),
+      "selections": (v30/*:: as any*/),
       "storageKey": null
     },
     {
@@ -370,92 +995,60 @@ v11 = {
       "kind": "LinkedField",
       "name": "merged",
       "plural": false,
-      "selections": (v10/*:: as any*/),
+      "selections": (v30/*:: as any*/),
       "storageKey": null
     }
   ],
   "storageKey": null
 },
-v12 = {
+v32 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "__typename",
   "storageKey": null
 },
-v13 = {
+v33 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "number",
   "storageKey": null
 },
-v14 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "code",
-  "storageKey": null
-},
-v15 = {
+v34 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "title",
   "storageKey": null
 },
-v16 = {
+v35 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "priority",
   "storageKey": null
 },
-v17 = {
+v36 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "note",
   "storageKey": null
 },
-v18 = [
+v37 = [
   (v3/*:: as any*/),
+  (v33/*:: as any*/)
+],
+v38 = [
   (v13/*:: as any*/)
 ],
-v19 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "reason",
-  "storageKey": null
-},
-v20 = [
-  (v19/*:: as any*/)
-],
-v21 = {
+v39 = {
   "kind": "InlineFragment",
   "selections": [
-    {
-      "alias": null,
-      "args": null,
-      "kind": "ScalarField",
-      "name": "scopes",
-      "storageKey": null
-    },
-    {
-      "alias": null,
-      "args": null,
-      "kind": "ScalarField",
-      "name": "quote",
-      "storageKey": null
-    },
-    {
-      "alias": null,
-      "args": null,
-      "kind": "ScalarField",
-      "name": "compressed",
-      "storageKey": null
-    },
+    (v24/*:: as any*/),
+    (v21/*:: as any*/),
+    (v23/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -463,7 +1056,7 @@ v21 = {
       "kind": "LinkedField",
       "name": "replaces",
       "plural": true,
-      "selections": (v18/*:: as any*/),
+      "selections": (v37/*:: as any*/),
       "storageKey": null
     },
     {
@@ -474,37 +1067,25 @@ v21 = {
       "name": "resolution",
       "plural": false,
       "selections": [
-        (v12/*:: as any*/),
+        (v32/*:: as any*/),
         {
           "kind": "InlineFragment",
           "selections": [
-            {
-              "alias": null,
-              "args": null,
-              "kind": "ScalarField",
-              "name": "summary",
-              "storageKey": null
-            },
-            {
-              "alias": null,
-              "args": null,
-              "kind": "ScalarField",
-              "name": "day",
-              "storageKey": null
-            }
+            (v22/*:: as any*/),
+            (v10/*:: as any*/)
           ],
           "type": "ResolvedDecision",
           "abstractKey": null
         },
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "WithdrawnDecision",
           "abstractKey": null
         },
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "PendingDecision",
           "abstractKey": null
         }
@@ -515,70 +1096,70 @@ v21 = {
   "type": "Decision",
   "abstractKey": null
 },
-v22 = {
+v40 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "paths",
   "storageKey": null
 },
-v23 = {
+v41 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "agent",
   "storageKey": null
 },
-v24 = {
+v42 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "brief",
   "storageKey": null
 },
-v25 = {
+v43 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "archNote",
   "storageKey": null
 },
-v26 = {
+v44 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "mergeCondition",
   "storageKey": null
 },
-v27 = {
+v45 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "startedAt",
   "storageKey": null
 },
-v28 = {
+v46 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "worktree",
   "storageKey": null
 },
-v29 = {
+v47 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "message",
   "storageKey": null
 },
-v30 = {
+v48 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "branch",
   "storageKey": null
 },
-v31 = {
+v49 = {
   "alias": null,
   "args": null,
   "concreteType": "Candidate",
@@ -586,7 +1167,7 @@ v31 = {
   "name": "candidate",
   "plural": false,
   "selections": [
-    (v30/*:: as any*/),
+    (v48/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -594,7 +1175,7 @@ v31 = {
       "name": "head",
       "storageKey": null
     },
-    (v28/*:: as any*/),
+    (v46/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -609,28 +1190,21 @@ v31 = {
       "name": "position",
       "storageKey": null
     },
-    (v29/*:: as any*/)
+    (v47/*:: as any*/)
   ],
   "storageKey": null
 },
-v32 = {
+v50 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
   "name": "commit",
   "storageKey": null
 },
-v33 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "result",
-  "storageKey": null
-},
-v34 = {
+v51 = {
   "kind": "InlineFragment",
   "selections": [
-    (v22/*:: as any*/),
+    (v40/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -638,7 +1212,7 @@ v34 = {
       "kind": "LinkedField",
       "name": "fileDependencies",
       "plural": true,
-      "selections": (v18/*:: as any*/),
+      "selections": (v37/*:: as any*/),
       "storageKey": null
     },
     {
@@ -648,13 +1222,13 @@ v34 = {
       "kind": "LinkedField",
       "name": "references",
       "plural": true,
-      "selections": (v18/*:: as any*/),
+      "selections": (v37/*:: as any*/),
       "storageKey": null
     },
-    (v23/*:: as any*/),
-    (v24/*:: as any*/),
-    (v25/*:: as any*/),
-    (v26/*:: as any*/),
+    (v41/*:: as any*/),
+    (v42/*:: as any*/),
+    (v43/*:: as any*/),
+    (v44/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -695,10 +1269,10 @@ v34 = {
       "name": "phase",
       "plural": false,
       "selections": [
-        (v12/*:: as any*/),
+        (v32/*:: as any*/),
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "Waiting",
           "abstractKey": null
         },
@@ -718,7 +1292,7 @@ v34 = {
         },
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "Reviewing",
           "abstractKey": null
         },
@@ -733,8 +1307,8 @@ v34 = {
               "name": "worker",
               "plural": false,
               "selections": [
-                (v27/*:: as any*/),
-                (v28/*:: as any*/)
+                (v45/*:: as any*/),
+                (v46/*:: as any*/)
               ],
               "storageKey": null
             }
@@ -744,20 +1318,20 @@ v34 = {
         },
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "Blocked",
           "abstractKey": null
         },
         {
           "kind": "InlineFragment",
-          "selections": (v20/*:: as any*/),
+          "selections": (v38/*:: as any*/),
           "type": "Canceled",
           "abstractKey": null
         },
         {
           "kind": "InlineFragment",
           "selections": [
-            (v29/*:: as any*/)
+            (v47/*:: as any*/)
           ],
           "type": "ManualMerge",
           "abstractKey": null
@@ -765,7 +1339,7 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v31/*:: as any*/)
+            (v49/*:: as any*/)
           ],
           "type": "MergeQueued",
           "abstractKey": null
@@ -773,7 +1347,7 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v31/*:: as any*/),
+            (v49/*:: as any*/),
             {
               "alias": null,
               "args": null,
@@ -788,7 +1362,7 @@ v34 = {
               "name": "step",
               "storageKey": null
             },
-            (v27/*:: as any*/)
+            (v45/*:: as any*/)
           ],
           "type": "Verifying",
           "abstractKey": null
@@ -796,7 +1370,7 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v31/*:: as any*/),
+            (v49/*:: as any*/),
             {
               "alias": null,
               "args": null,
@@ -811,8 +1385,8 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v31/*:: as any*/),
-            (v32/*:: as any*/)
+            (v49/*:: as any*/),
+            (v50/*:: as any*/)
           ],
           "type": "Integrating",
           "abstractKey": null
@@ -820,7 +1394,7 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v33/*:: as any*/)
+            (v12/*:: as any*/)
           ],
           "type": "Completed",
           "abstractKey": null
@@ -828,7 +1402,7 @@ v34 = {
         {
           "kind": "InlineFragment",
           "selections": [
-            (v32/*:: as any*/),
+            (v50/*:: as any*/),
             {
               "alias": null,
               "args": null,
@@ -836,10 +1410,10 @@ v34 = {
               "name": "mergedAt",
               "storageKey": null
             },
-            (v27/*:: as any*/),
-            (v30/*:: as any*/),
-            (v28/*:: as any*/),
-            (v33/*:: as any*/)
+            (v45/*:: as any*/),
+            (v48/*:: as any*/),
+            (v46/*:: as any*/),
+            (v12/*:: as any*/)
           ],
           "type": "Merged",
           "abstractKey": null
@@ -851,17 +1425,11 @@ v34 = {
   "type": "Task",
   "abstractKey": null
 },
-v35 = {
+v52 = {
   "kind": "InlineFragment",
   "selections": [
-    {
-      "alias": null,
-      "args": null,
-      "kind": "ScalarField",
-      "name": "stage",
-      "storageKey": null
-    },
-    (v22/*:: as any*/),
+    (v19/*:: as any*/),
+    (v40/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -869,15 +1437,15 @@ v35 = {
       "kind": "LinkedField",
       "name": "fileDependencies",
       "plural": true,
-      "selections": (v18/*:: as any*/),
+      "selections": (v37/*:: as any*/),
       "storageKey": null
     },
-    (v23/*:: as any*/),
-    (v24/*:: as any*/),
-    (v33/*:: as any*/),
-    (v19/*:: as any*/),
-    (v25/*:: as any*/),
-    (v26/*:: as any*/),
+    (v41/*:: as any*/),
+    (v42/*:: as any*/),
+    (v12/*:: as any*/),
+    (v13/*:: as any*/),
+    (v43/*:: as any*/),
+    (v44/*:: as any*/),
     {
       "alias": null,
       "args": null,
@@ -885,7 +1453,7 @@ v35 = {
       "name": "decisionRef",
       "storageKey": null
     },
-    (v28/*:: as any*/)
+    (v46/*:: as any*/)
   ],
   "type": "ImportedTicket",
   "abstractKey": null
@@ -909,10 +1477,14 @@ return {
           (v3/*:: as any*/),
           (v4/*:: as any*/),
           (v5/*:: as any*/),
-          (v6/*:: as any*/),
-          (v7/*:: as any*/),
-          (v9/*:: as any*/),
-          (v11/*:: as any*/),
+          (v8/*:: as any*/),
+          (v18/*:: as any*/),
+          (v20/*:: as any*/),
+          (v25/*:: as any*/),
+          (v26/*:: as any*/),
+          (v27/*:: as any*/),
+          (v29/*:: as any*/),
+          (v31/*:: as any*/),
           {
             "alias": null,
             "args": null,
@@ -921,14 +1493,14 @@ return {
             "name": "tickets",
             "plural": true,
             "selections": [
-              (v12/*:: as any*/),
+              (v32/*:: as any*/),
               (v3/*:: as any*/),
-              (v13/*:: as any*/),
-              (v14/*:: as any*/),
-              (v15/*:: as any*/),
-              (v8/*:: as any*/),
-              (v16/*:: as any*/),
-              (v17/*:: as any*/),
+              (v33/*:: as any*/),
+              (v6/*:: as any*/),
+              (v34/*:: as any*/),
+              (v28/*:: as any*/),
+              (v35/*:: as any*/),
+              (v36/*:: as any*/),
               {
                 "alias": null,
                 "args": null,
@@ -936,12 +1508,12 @@ return {
                 "kind": "LinkedField",
                 "name": "dependencies",
                 "plural": true,
-                "selections": (v18/*:: as any*/),
+                "selections": (v37/*:: as any*/),
                 "storageKey": null
               },
-              (v21/*:: as any*/),
-              (v34/*:: as any*/),
-              (v35/*:: as any*/)
+              (v39/*:: as any*/),
+              (v51/*:: as any*/),
+              (v52/*:: as any*/)
             ],
             "storageKey": null
           }
@@ -970,10 +1542,14 @@ return {
           (v3/*:: as any*/),
           (v4/*:: as any*/),
           (v5/*:: as any*/),
-          (v6/*:: as any*/),
-          (v7/*:: as any*/),
-          (v9/*:: as any*/),
-          (v11/*:: as any*/),
+          (v8/*:: as any*/),
+          (v18/*:: as any*/),
+          (v20/*:: as any*/),
+          (v25/*:: as any*/),
+          (v26/*:: as any*/),
+          (v27/*:: as any*/),
+          (v29/*:: as any*/),
+          (v31/*:: as any*/),
           {
             "alias": null,
             "args": null,
@@ -982,14 +1558,14 @@ return {
             "name": "tickets",
             "plural": true,
             "selections": [
-              (v12/*:: as any*/),
+              (v32/*:: as any*/),
               (v3/*:: as any*/),
-              (v13/*:: as any*/),
-              (v14/*:: as any*/),
-              (v15/*:: as any*/),
-              (v8/*:: as any*/),
-              (v16/*:: as any*/),
-              (v17/*:: as any*/),
+              (v33/*:: as any*/),
+              (v6/*:: as any*/),
+              (v34/*:: as any*/),
+              (v28/*:: as any*/),
+              (v35/*:: as any*/),
+              (v36/*:: as any*/),
               {
                 "alias": null,
                 "args": null,
@@ -998,15 +1574,15 @@ return {
                 "name": "dependencies",
                 "plural": true,
                 "selections": [
-                  (v12/*:: as any*/),
+                  (v32/*:: as any*/),
                   (v3/*:: as any*/),
-                  (v13/*:: as any*/)
+                  (v33/*:: as any*/)
                 ],
                 "storageKey": null
               },
-              (v21/*:: as any*/),
-              (v34/*:: as any*/),
-              (v35/*:: as any*/)
+              (v39/*:: as any*/),
+              (v51/*:: as any*/),
+              (v52/*:: as any*/)
             ],
             "storageKey": null
           }
@@ -1016,12 +1592,12 @@ return {
     ]
   },
   "params": {
-    "cacheID": "ac331fd3b862d91a03d1c512475e9ac5",
+    "cacheID": "9cc466508ea75475b98c7b5d4fc0f6c0",
     "id": null,
     "metadata": {},
     "name": "BoardDataQuery",
     "operationKind": "query",
-    "text": "query BoardDataQuery(\n  $key: ProjectKey!\n) {\n  hasRoche\n  project(key: $key) {\n    id\n    name\n    rev\n    importedAt\n    spec\n    menus {\n      id\n      name\n      area\n    }\n    services {\n      dispatchd {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n      merged {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n    }\n    tickets {\n      __typename\n      id\n      number\n      code\n      title\n      area\n      priority\n      note\n      dependencies {\n        __typename\n        id\n        number\n      }\n      ... on Decision {\n        scopes\n        quote\n        compressed\n        replaces {\n          id\n          number\n        }\n        resolution {\n          __typename\n          ... on ResolvedDecision {\n            summary\n            day\n          }\n          ... on WithdrawnDecision {\n            reason\n          }\n          ... on PendingDecision {\n            reason\n          }\n        }\n      }\n      ... on Task {\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        references {\n          id\n          number\n        }\n        agent\n        brief\n        archNote\n        mergeCondition\n        dispatch\n        events {\n          time\n          text\n        }\n        phase {\n          __typename\n          ... on Waiting {\n            reason\n          }\n          ... on Ready {\n            dispatchHold\n          }\n          ... on Reviewing {\n            reason\n          }\n          ... on Running {\n            worker {\n              startedAt\n              worktree\n            }\n          }\n          ... on Blocked {\n            reason\n          }\n          ... on Canceled {\n            reason\n          }\n          ... on ManualMerge {\n            message\n          }\n          ... on MergeQueued {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n          }\n          ... on Verifying {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            slot\n            step\n            startedAt\n          }\n          ... on Verified {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            tree\n          }\n          ... on Integrating {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            commit\n          }\n          ... on Completed {\n            result\n          }\n          ... on Merged {\n            commit\n            mergedAt\n            startedAt\n            branch\n            worktree\n            result\n          }\n        }\n      }\n      ... on ImportedTicket {\n        stage\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        agent\n        brief\n        result\n        reason\n        archNote\n        mergeCondition\n        decisionRef\n        worktree\n      }\n    }\n  }\n}\n"
+    "text": "query BoardDataQuery(\n  $key: ProjectKey!\n) {\n  hasRoche\n  project(key: $key) {\n    id\n    name\n    rev\n    graph {\n      nodes {\n        code\n        layer\n        ready\n        frontier\n        ghost\n        reasons\n      }\n      edges {\n        source\n        target\n        kind\n      }\n    }\n    dashboard {\n      at\n      goal\n      hour\n      day\n      waitMedian\n      waitP90\n      gateAttempts\n      gateFailed\n      mergeAttempts\n      mergeFailed\n      hours {\n        at\n        merged\n        failures\n        peak\n        mergedCodes\n        failedCodes\n      }\n      timeline {\n        code\n        attempts\n        result\n        reason\n        gateStart\n        gateEnd\n        waitStart\n        waitEnd\n        mergeStart\n        mergeEnd\n      }\n      queues {\n        name\n        day\n        week\n        median\n        p90\n        failed\n        attempts\n      }\n      failures {\n        kind\n        name\n        n\n      }\n      retries {\n        code\n        attempts\n        failed\n        merges\n      }\n      slow {\n        code\n        kind\n        age\n      }\n    }\n    timings {\n      phase\n      host\n      lastAt\n      tool\n      stage\n      n\n      last\n      median\n      p90\n    }\n    ledger {\n      code\n      day\n      quote\n      summary\n      compressed\n      scopes\n      refs\n      supersedes\n    }\n    importedAt\n    spec\n    menus {\n      id\n      name\n      area\n    }\n    services {\n      dispatchd {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n      merged {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n    }\n    tickets {\n      __typename\n      id\n      number\n      code\n      title\n      area\n      priority\n      note\n      dependencies {\n        __typename\n        id\n        number\n      }\n      ... on Decision {\n        scopes\n        quote\n        compressed\n        replaces {\n          id\n          number\n        }\n        resolution {\n          __typename\n          ... on ResolvedDecision {\n            summary\n            day\n          }\n          ... on WithdrawnDecision {\n            reason\n          }\n          ... on PendingDecision {\n            reason\n          }\n        }\n      }\n      ... on Task {\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        references {\n          id\n          number\n        }\n        agent\n        brief\n        archNote\n        mergeCondition\n        dispatch\n        events {\n          time\n          text\n        }\n        phase {\n          __typename\n          ... on Waiting {\n            reason\n          }\n          ... on Ready {\n            dispatchHold\n          }\n          ... on Reviewing {\n            reason\n          }\n          ... on Running {\n            worker {\n              startedAt\n              worktree\n            }\n          }\n          ... on Blocked {\n            reason\n          }\n          ... on Canceled {\n            reason\n          }\n          ... on ManualMerge {\n            message\n          }\n          ... on MergeQueued {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n          }\n          ... on Verifying {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            slot\n            step\n            startedAt\n          }\n          ... on Verified {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            tree\n          }\n          ... on Integrating {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            commit\n          }\n          ... on Completed {\n            result\n          }\n          ... on Merged {\n            commit\n            mergedAt\n            startedAt\n            branch\n            worktree\n            result\n          }\n        }\n      }\n      ... on ImportedTicket {\n        stage\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        agent\n        brief\n        result\n        reason\n        archNote\n        mergeCondition\n        decisionRef\n        worktree\n      }\n    }\n  }\n}\n"
   }
 };
 })();

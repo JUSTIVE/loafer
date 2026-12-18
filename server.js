@@ -1,4 +1,4 @@
-import {api} from "./graphql.js"
+import { api } from "./graphql.js";
 import { createServer } from "node:http";
 import {
   openSync,
@@ -17,7 +17,10 @@ import { state, reason, fileDependencies } from "./model.js";
 const port = Number(process.env.LOAFER_PORT || 4317);
 const db = resolve(process.env.LOAFER_DB || ".loafer.db");
 const clients = new Set();
-const graph=api(snapshot);
+const graph = api(snapshot);
+const tailnetHost = existsSync(".loafer-tailnet-host")
+  ? readFileSync(".loafer-tailnet-host", "utf8").trim()
+  : "";
 function snapshot() {
   const b = read();
   const machines = services(),
@@ -78,11 +81,23 @@ setInterval(() => {
 }, 15000);
 const server = createServer(async (req, res) => {
   try {
-    const url = req.url;
-    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || "")) throw Error("Host");
+    const url = req.url.startsWith("/?") ? "/" : req.url;
+    const remote = !!tailnetHost && req.headers.host === tailnetHost;
+    if (!remote && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || ""))
+      throw Error("Host");
+    if (
+      remote &&
+      url.startsWith("/api/") &&
+      url !== "/api/graphql" &&
+      !url.startsWith("/api/graphql?")
+    )
+      throw Error("읽기 전용");
     res.setHeader("Cache-Control", "no-store");
-    if(req.method==="GET"&&(url==="/api/events"||url.startsWith("/api/graphql?"))){
-      res.payload=url==="/api/events"?data=>data:graph.stream(new URL(url,"http://localhost").searchParams.get("query"))
+    if (req.method === "GET" && (url === "/api/events" || url.startsWith("/api/graphql?"))) {
+      res.payload =
+        url === "/api/events"
+          ? (data) => data
+          : graph.stream(new URL(url, "http://localhost").searchParams.get("query"));
       res.writeHead(200, {
         "Content-Type": "text/event-stream; charset=utf-8",
         "X-Accel-Buffering": "no",
@@ -111,8 +126,8 @@ const server = createServer(async (req, res) => {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       return res.end(logs.filter(Boolean).join("\n") || "실행 로그가 없습니다.");
     }
-    if (url === "/api/board"||url==="/api/graphql") {
-      if (url==="/api/board"&&req.method === "GET") return res.end(snapshot());
+    if (url === "/api/board" || url === "/api/graphql") {
+      if (url === "/api/board" && req.method === "GET") return res.end(snapshot());
       if (
         req.method !== "POST" ||
         req.headers["content-type"] !== "application/json" ||
@@ -126,8 +141,8 @@ const server = createServer(async (req, res) => {
         if (raw.length > 1000000) throw Error("요청 크기 초과");
       }
       const body = JSON.parse(raw);
-      if(url==="/api/graphql"){
-        res.end(JSON.stringify(graph.request(body)))
+      if (url === "/api/graphql") {
+        res.end(JSON.stringify(graph.request(body, remote)));
       } else if (body.service === "dispatchd" && "max" in body) {
         setWorkerLimit(body.max);
         res.end(JSON.stringify(services()));

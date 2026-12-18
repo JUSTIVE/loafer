@@ -1,9 +1,12 @@
-import {RelayEnvironmentProvider} from "react-relay"
-import {useBoard,saveTicket,control,environment,imported} from "./relay"
+import { Dependencies } from "./Dependencies";
+import { MergeDashboard } from "./MergeDashboard";
+import { Areas, StagePanel, TicketCode, TicketRef, statusIcons } from "./Insights";
+import { RelayEnvironmentProvider } from "react-relay";
+import { useBoard, saveTicket, control, environment, imported, readOnly } from "./relay";
 import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Folder,
@@ -14,18 +17,12 @@ import {
   Vote,
   Plus,
   Search,
-  CircleDashed,
-  CircleDot,
   Clock3,
-  CircleCheck,
   GitPullRequest,
-  Ban,
-  CircleX,
   Layers,
   ArrowRight,
   Bot,
   X,
-
   Command,
   Sun,
   Moon,
@@ -43,7 +40,11 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
 });
-export type Ticket = {code?:string;imported?:boolean;
+export type Ticket = {
+  code?: string;
+  writePaths?: readonly string[];
+  imported?: boolean;
+  refCodes?: readonly string[];
   fileDeps?: number[];
   events?: { time: number; text: string }[];
   priority?: number;
@@ -87,18 +88,9 @@ export type Ticket = {code?:string;imported?:boolean;
   menu?: boolean;
   name?: string;
 };
-const icons = [Clock3, Vote, CircleDashed, CircleDot, Ban, GitPullRequest, CircleCheck, CircleX];
-const colors = [
-  "light-dark(#74798a, #b0b7c6)",
-  "light-dark(#a23789,#ed93da)",
-  "light-dark(#137baf, #69cafa)",
-  "light-dark(#5744dd, #ad9aff)",
-  "light-dark(#ca4045, #ff888e)",
-  "light-dark(#b06109, #f6bd71)",
-  "light-dark(#15805c, #5edbb0)",
-  "light-dark(#777, #a9adb8)",
-];
+
 const keys = Object.keys(labels);
+const colors = keys.map((key) => "var(--status-" + key + ")");
 const columnOrder = [
   "queued",
   "blocked",
@@ -116,7 +108,7 @@ const blank = {
   auto: true,
 };
 function App() {
-  const {b,live,hasRoche}=useBoard()
+  const { b, live, hasRoche } = useBoard();
   const [detail, inspect] = useState<number>();
   const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
@@ -125,17 +117,25 @@ function App() {
   const [dark, setDark] = useState(document.documentElement.style.colorScheme !== "light");
   function toggleTheme() {
     const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
     document.documentElement.style.colorScheme = next;
     localStorage.setItem("loafer-theme", next);
     setDark(!dark);
   }
-  const [v, view] = useState(3),
+  const [v, view] = useState(
+      new URLSearchParams(location.search).get("view") === "decisions"
+        ? 1
+        : new URLSearchParams(location.search).get("view") === "dependencies"
+          ? 2
+          : new URLSearchParams(location.search).get("view") === "dashboard"
+            ? 0
+            : 3,
+    ),
     [q, search] = useState(""),
-
     [edit, open] = useState<Ticket | null>(null),
     [err, error] = useState("");
   const [palette, setPalette] = useState(false);
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
         edit ||
@@ -171,28 +171,45 @@ function App() {
     menus = [...views, ...b.menus.map((m) => m.name)],
     area = b.menus[v - 4]?.area;
   const status = (t: Ticket) => t.column || t.status;
-  const byId=new Map(l.map(t=>[t.id,t]))
-  const dependents=new Map<number,typeof l>()
-  for(const t of l)for(const id of t.deps){if(!dependents.has(id))dependents.set(id,[]);dependents.get(id)!.push(t)}
-  const selected=detail?byId.get(detail):undefined
+  const all = React.useMemo(
+    () => [
+      ...l,
+      ...b.ledger.map((d): Ticket & { id: number } => ({
+        id: -Number(d.code.slice(2)),
+        code: d.code,
+        imported: true,
+        kind: "결정",
+        status: "done",
+        area: "결정",
+        title: d.summary || d.code,
+        note: d.summary,
+        quote: d.quote,
+        compressed: d.compressed,
+        day: d.day,
+        scopes: d.scopes.join(", "),
+        supersedes: d.supersedes.join(", "),
+        refCodes: d.refs,
+        paths: "",
+        deps: [],
+      })),
+    ],
+    [l, b.ledger],
+  );
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const dependents = new Map<number, typeof l>();
+  for (const t of l)
+    for (const id of t.deps) {
+      if (!dependents.has(id)) dependents.set(id, []);
+      dependents.get(id)!.push(t);
+    }
+  const selected = detail ? byId.get(detail) : undefined;
   const queues = [...new Set(l.filter((t) => !area || t.area === area).map((t) => t.area))];
   const list = l.filter(
     (t) =>
       (v < 3 || !off.includes(t.area)) &&
       (!area || t.area === area) &&
       (v !== 1 || t.kind === "결정") &&
-
-      (
-        t.code +
-        " #" +
-        t.id +
-        " " +
-        t.title +
-        " " +
-        t.area +
-        " " +
-        t.note
-      )
+      (t.code + " #" + t.id + " " + t.title + " " + t.area + " " + t.note)
         .toLowerCase()
         .includes(q.toLowerCase()),
   );
@@ -226,7 +243,7 @@ function App() {
   async function toggle(service: string, paused?: boolean, max?: number) {
     error("");
     try {
-      await control(service,paused,max)
+      await control(service, paused, max);
     } catch (e) {
       error(String(e));
     }
@@ -270,15 +287,17 @@ function App() {
   }
   async function save(t: Ticket) {
     try {
-      const count=await saveTicket(t,t.rev??rev)
-      open(null);error("");if(count)view(count+3)
+      const count = await saveTicket(t, t.rev ?? rev);
+      open(null);
+      error("");
+      if (count) view(count + 3);
     } catch (e) {
       error(e instanceof Error ? e.message : String(e));
     }
   }
   function badge(s: string) {
     const i = keys.indexOf(s),
-      Icon = icons[i];
+      Icon = statusIcons[s as keyof typeof statusIcons];
     return (
       <strong {...stylex.props(styles.badge)} style={{ color: colors[i] }}>
         <Icon size={16} />
@@ -291,37 +310,40 @@ function App() {
   }
   function card(t: Ticket) {
     const s = status(t),
-      why = t.error || (s === "blocked" ? t.blockedOn : s === "canceled" ? t.canceledOn : t.wait);
-    const deps=t.deps.map(id=>byId.get(id)!).filter(Boolean);
-    const downstream=dependents.get(t.id!)||[];
+      why = s === "blocked" ? t.error || t.blockedOn || t.wait : undefined;
+    const deps = t.deps.map((id) => byId.get(id)!).filter(Boolean);
+    const downstream = dependents.get(t.id!) || [];
     const since = t.gate?.start || t.queuedAt || t.startedAt;
     const elapsed = since
       ? Math.max(0, Math.floor(((t.mergedAt || Date.now()) - since) / 60000))
       : 0;
     const preview = t.result || t.brief || t.note || t.quote;
+    const files = t.writePaths || t.paths.split(", ").filter(Boolean);
+    const owner = t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정");
+    const rank = t.priority ?? 9;
+    const more = (n: number) => (n > 1 ? <em className="more">+{n - 1}</em> : null);
     return (
       <button
         className="card ticket"
         key={t.id}
-        draggable={!imported&&!t.managed}
+        draggable={!readOnly && !t.managed}
         onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
         onClick={() => show(t)}
       >
-        <small>
-          {t.code}
-          <code className={(t.priority ?? 9) <= 1 ? "urgent" : ""}>
-            {priority(t.priority ?? 9)}
+        <small className="ticket-head">
+          <TicketCode code={t.code} />
+          <code className="rank" data-rank={rank < 0 ? "x" : Math.min(rank, 4)}>
+            {priority(rank)}
           </code>
-          <span>{t.area}</span>
+          <span className="owner" title={owner}>
+            {t.auto ? <Bot /> : <UserRound />}
+            <em>{owner}</em>
+          </span>
         </small>
         <b>{t.title}</b>
         {preview && <div className="excerpt">{preview}</div>}
         <div className="ticket-meta">
-          <footer>
-            {t.auto ? <Bot /> : <UserRound />}
-            {t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정")}
-            {v < 3 && badge(s)}
-          </footer>
+          <footer>{t.area}</footer>
           {t.kind === "결정" && (
             <small>
               <Vote />
@@ -331,20 +353,23 @@ function App() {
           {t.paths && (
             <small title={t.paths}>
               <Folder />
-              {t.paths}
+              <em className="first-path">{files[0]}</em>
+              {more(files.length)}
             </small>
           )}
           {deps.length > 0 && (
-            <small title={deps.map((x) => x.title).join(", ")}>
+            <small className="relation" title={deps.map((x) => x.title).join(", ")}>
               <GitFork />
               선행 {deps.filter((d) => d.status === "done").length}/{deps.length} ·{" "}
-              {deps.map((x) => x.code).join(", ")}
+              <TicketRef ticket={deps[0]} />
+              {more(deps.length)}
             </small>
           )}
           {downstream.length > 0 && (
-            <small>
+            <small className="relation" title={downstream.map((d) => d.code).join(", ")}>
               <ArrowRight />
-              후속 {downstream.map((d) => d.code).join(", ")}
+              후속 <TicketRef ticket={downstream[0]} />
+              {more(downstream.length)}
             </small>
           )}
           {t.mergeCommit && (
@@ -371,10 +396,17 @@ function App() {
             </small>
           )}
         </div>
-        {!!t.fileDeps?.length && !why?.startsWith("경로 중복") && (
-          <aside>파일 대기 {t.fileDeps.map((id) => "#" + id).join(", ")}</aside>
+        {s === "blocked" && !!t.fileDeps?.length && (
+          <aside title={t.fileDeps.map((id) => byId.get(id)?.code || "#" + id).join(", ")}>
+            파일 대기{" "}
+            <TicketRef
+              ticket={byId.get(t.fileDeps[0])}
+              code={byId.get(t.fileDeps[0])?.code || "#" + t.fileDeps[0]}
+            />
+            {more(t.fileDeps.length)}
+          </aside>
         )}
-        {why && <aside>{why}</aside>}
+        {why && !(t.fileDeps?.length && why.startsWith("경로 중복")) && <aside>{why}</aside>}
       </button>
     );
   }
@@ -393,20 +425,22 @@ function App() {
       queued: "선행 작업 · 경로 · 결정 대기",
       ready: "선행 조건 충족",
       arch: "아키텍트 승인 필요",
-      running: "동시 실행 한도 " + (b?.services?.dispatchd.max ?? "—"),
+      running: b.services ? "동시 실행 한도 " + b.services.dispatchd.max : "작업 진행 중",
       blocked: "외부 조건 해결 필요",
-      merging: "검증 · 승인 · 병합 대기",
+      merging: "검증 · 병합 대기",
       done: "최근 완료순",
       canceled: "취소 · 대체된 작업",
     };
     return (
-      <section id={"lane-"+s}
+      <section
+        id={"lane-" + s}
+        style={{ "--lane": colors[keys.indexOf(s)] } as React.CSSProperties}
         key={s}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
           const t = l.find((x) => x.id === +e.dataTransfer.getData("text/plain"));
-          if (!imported&&t && !t.managed) {
+          if (!readOnly && t && !t.managed) {
             save({
               ...t,
               status: s,
@@ -421,12 +455,14 @@ function App() {
             {rows.length}
             {s === "running" && b?.services?.dispatchd.max ? " / " + b.services.dispatchd.max : ""}
           </small>
-          {!imported&&<button
-            aria-label={labels[s as keyof typeof labels] + " 추가"}
-            onClick={() => add(s === "ready" ? "queued" : s)}
-          >
-            <Plus />
-          </button>}
+          {!readOnly && (
+            <button
+              aria-label={labels[s as keyof typeof labels] + " 추가"}
+              onClick={() => add(s === "ready" ? "queued" : s)}
+            >
+              <Plus />
+            </button>
+          )}
         </h3>
         <small className="hint">{hints[s]}</small>
         {s === "merging"
@@ -515,7 +551,20 @@ function App() {
           <i>
             <Command />
           </i>
-          {hasRoche?<select aria-label="프로젝트 선택" value={imported?"roche":"local"} onChange={e=>location.assign(e.target.value==="roche"?"/?project=roche":"/")}><option value="local">{imported?"Loafer":b.name}</option><option value="roche">Roche</option></select>:b.name}
+          {hasRoche ? (
+            <select
+              aria-label="프로젝트 선택"
+              value={imported ? "roche" : "local"}
+              onChange={(e) =>
+                location.assign(e.target.value === "roche" ? "/?project=roche" : "/")
+              }
+            >
+              <option value="local">{imported ? "Loafer" : b.name}</option>
+              <option value="roche">Roche</option>
+            </select>
+          ) : (
+            b.name
+          )}
           <button
             className="menu-toggle"
             aria-label="메인 메뉴"
@@ -536,7 +585,7 @@ function App() {
         </button>
         <nav id="navigation" aria-label="메인 메뉴">
           {menus.map((name, i) => {
-            if(imported&&i===1)return null; const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
+            const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
             return (
               <button
                 key={i}
@@ -549,15 +598,17 @@ function App() {
               </button>
             );
           })}
-          {!imported&&<button
-            aria-label="메뉴 추가"
-            onClick={() => {
-              expand(false);
-              show({ ...blank, menu: true, name: "", area: "" });
-            }}
-          >
-            <Plus /> 메뉴 추가
-          </button>}
+          {!readOnly && (
+            <button
+              aria-label="메뉴 추가"
+              onClick={() => {
+                expand(false);
+                show({ ...blank, menu: true, name: "", area: "" });
+              }}
+            >
+              <Plus /> 메뉴 추가
+            </button>
+          )}
         </nav>
         <button className="theme" onClick={toggleTheme}>
           {dark ? <Sun /> : <Moon />}
@@ -588,7 +639,7 @@ function App() {
               <Palette.Empty>검색 결과가 없습니다.</Palette.Empty>
               <Palette.Group heading="이동">
                 {menus.map((name, i) => {
-                  if(imported&&i===1)return null; const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
+                  const Icon = [LayoutDashboard, Vote, GitFork, Columns3][i] || Layers;
                   return (
                     <Palette.Item
                       key={i}
@@ -603,17 +654,21 @@ function App() {
                 })}
               </Palette.Group>
               <Palette.Group heading="명령">
-                {!imported&&<><Palette.Item onSelect={() => run(() => add())}>
-                  <Plus />
-                  {v === 1 ? "새 결정" : "새 티켓"}
-                </Palette.Item>
-                <Palette.Item
-                  onSelect={() => run(() => show({ ...blank, menu: true, name: "", area: "" }))}
-                >
-                  <Layers />
-                  메뉴 추가
-                </Palette.Item>
-                </>}<Palette.Item keywords={["테마 전환", "theme"]} onSelect={() => run(toggleTheme)}>
+                {!readOnly && (
+                  <>
+                    <Palette.Item onSelect={() => run(() => add())}>
+                      <Plus />
+                      {v === 1 ? "새 결정" : "새 티켓"}
+                    </Palette.Item>
+                    <Palette.Item
+                      onSelect={() => run(() => show({ ...blank, menu: true, name: "", area: "" }))}
+                    >
+                      <Layers />
+                      메뉴 추가
+                    </Palette.Item>
+                  </>
+                )}
+                <Palette.Item keywords={["테마 전환", "theme"]} onSelect={() => run(toggleTheme)}>
                   {dark ? <Sun /> : <Moon />}
                   {dark ? "라이트 테마" : "다크 테마"}
                 </Palette.Item>
@@ -626,7 +681,9 @@ function App() {
                     keywords={["#" + t.id, t.title, t.area, t.note]}
                     onSelect={() => run(() => show(t))}
                   >
-                    <small>{t.code}</small>
+                    <small>
+                      <TicketRef ticket={t} />
+                    </small>
                     {t.title}
                   </Palette.Item>
                 ))}
@@ -638,7 +695,7 @@ function App() {
       <main>
         <div className="toolbar">
           <h1>
-            {menus[v]} <small>{list.length}</small>
+            {menus[v]} <small>{v === 1 && imported ? b.ledger.length : list.length}</small>
           </h1>
           {v !== 1 && (
             <>
@@ -648,161 +705,178 @@ function App() {
               </div>
             </>
           )}
-          {imported?<small>읽기 전용 · {new Date(b.importedAt!).toLocaleString("ko-KR")}</small>:<button className="primary" onClick={() => add()}>
-            <Plus />
-            {v === 1 ? "새 결정" : "새 티켓"}
-          </button>}
+          {readOnly ? (
+            <small>
+              읽기 전용 {b.importedAt && new Date(b.importedAt).toLocaleString("ko-KR")}
+            </small>
+          ) : (
+            <button className="primary" onClick={() => add()}>
+              <Plus />
+              {v === 1 ? "새 결정" : "새 티켓"}
+            </button>
+          )}
         </div>
         {!live && <p role="alert">로컬 서버 재연결 중 · 마지막 수신 상태입니다.</p>}
         {!edit && err && <p role="alert">{err}</p>}
         {v === 0 && (
           <>
-            <h2>
-              프로젝트 진행률 · {Math.round((group("done").length * 100) / (list.length || 1))}%
-            </h2>
-            <div className="bar">
-              {keys.map((s, i) => (
-                <div key={s} style={{ flex: group(s).length, background: colors[i] }} />
-              ))}
+            <div className="progress-line">
+              <h2>진행률 {Math.round((group("done").length * 100) / (list.length || 1))}%</h2>
+              <div className="bar">
+                {keys.map((s, i) => (
+                  <div key={s} style={{ flex: group(s).length, background: colors[i] }} />
+                ))}
+              </div>
             </div>
-            <div className="grid">
+            <div className="state-strip">
               {keys.map((s) => (
                 <button
                   className="card"
                   key={s}
                   onClick={() => {
-                    navigate(3);requestAnimationFrame(()=>document.getElementById("lane-"+s)?.scrollIntoView({inline:"center",block:"nearest"}));
+                    navigate(3);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById("lane-" + s)
+                        ?.scrollIntoView({ inline: "center", block: "nearest" }),
+                    );
                   }}
                 >
                   {badge(s)}
-                  <h2>{group(s).length}</h2>
+                  <span>{group(s).length}</span>
                 </button>
               ))}
             </div>
-            {!imported&&<><h2>
-              자동화 <small>프로젝트 전체</small>
-            </h2>
-            <div className="machines">
-              {(["dispatchd", "merged"] as const).map((role) => {
-                const service = b.services?.[role];
-                const dispatch = role === "dispatchd";
-                const jobs = dispatch ? running : merging;
-                const Icon = dispatch ? Bot : GitPullRequest;
-                return (
-                  <article key={role}>
-                    <div className="machine-title">
-                      <Icon />
-                      {dispatch ? "자동 투입" : "병합기계"}
-                      <span data-live={service?.online && !service.paused}>
-                        {!service?.online
-                          ? "오프라인"
-                          : service.paused
-                            ? "일시정지"
-                            : service.error
-                              ? "오류"
-                              : "가동 중"}
-                      </span>
-                      <button
-                        disabled={!service?.online}
-                        onClick={() => toggle(role, !service?.paused)}
-                      >
-                        {service?.paused ? "재개" : "일시정지"}
-                      </button>
-                    </div>
-                    <h2>
-                      {dispatch
-                        ? jobs.length + " / " + (service?.max ?? "—") + " 워커"
-                        : jobs.length +
-                          "건 · 검증 " +
-                          jobs.filter((t) => t.gate?.slot).length +
-                          "/" +
-                          (service?.slots ?? 4)}
-                      <small>
-                        {dispatch
-                          ? "준비 " + ready.length + "건"
-                          : service?.autoMerge
-                            ? "자동 병합"
-                            : "수동 병합"}
-                      </small>
-                    </h2>
-                    <small>
-                      {service?.base || "—"} · 마지막 확인{" "}
-                      {service?.lastRun
-                        ? new Date(service.lastRun).toLocaleTimeString("ko-KR")
-                        : "—"}
-                    </small>
-                    {dispatch ? (
-                      controls
-                    ) : (
-                      <div className="slots">
-                        {Array.from({ length: service?.slots || 4 }, (_, i) => {
-                          const item = jobs.find((t) => t.gate?.slot === i + 1);
-                          return (
-                            <button key={i} disabled={!item} onClick={() => item && show(item)}>
-                              슬롯 {i + 1} ·{" "}
-                              {item ? "LF-" + item.id + " " + item.gate?.step : "비어 있음"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {service?.unavailable && <aside>{service.unavailable}</aside>}
-                    {service?.error && <aside>{service.error}</aside>}
-                    {jobs.map((t) => (
-                      <button className="job" key={t.id} onClick={() => show(t)}>
-                        #{t.id} {t.title}
-                        <small>{dispatch ? "진행 중" : t.mergeWait || "확인 대기"}</small>
-                      </button>
-                    ))}
-                  </article>
-                );
-              })}
-            </div>
-            <div className="metrics">
-              {metrics.map(([title, n]) => (
-                <div key={title}>
-                  <small>{title}</small>
-                  <strong>{n}</strong>
-                </div>
-              ))}
-            </div>
-            {l.some((t) => t.status === "blocked" && t.error) && (
+            {b.dashboard && (
+              <MergeDashboard
+                data={b.dashboard}
+                steps={b.timings}
+                areas={list.map((t) => t.area)}
+                open={(code) => {
+                  const ticket = l.find((t) => t.code === code);
+                  if (ticket) show(ticket);
+                }}
+              />
+            )}
+            {!b.dashboard && (
+              <div className="merge-charts">
+                <StagePanel steps={b.timings} />
+                <Areas areas={list.map((t) => t.area)} />
+              </div>
+            )}
+            {!readOnly && (
               <>
-                <h2>자동화 실패</h2>
-                <div className="grid">
-                  {l.filter((t) => t.status === "blocked" && t.error).map(card)}
+                <h2>
+                  자동화 <small>프로젝트 전체</small>
+                </h2>
+                <div className="machines">
+                  {(["dispatchd", "merged"] as const).map((role) => {
+                    const service = b.services?.[role];
+                    const dispatch = role === "dispatchd";
+                    const jobs = dispatch ? running : merging;
+                    const Icon = dispatch ? Bot : GitPullRequest;
+                    return (
+                      <article key={role}>
+                        <div className="machine-title">
+                          <Icon />
+                          {dispatch ? "자동 투입" : "병합기계"}
+                          <span data-live={service?.online && !service.paused}>
+                            {!service?.online
+                              ? "오프라인"
+                              : service.paused
+                                ? "일시정지"
+                                : service.error
+                                  ? "오류"
+                                  : "가동 중"}
+                          </span>
+                          <button
+                            disabled={!service?.online}
+                            onClick={() => toggle(role, !service?.paused)}
+                          >
+                            {service?.paused ? "재개" : "일시정지"}
+                          </button>
+                        </div>
+                        <h2>
+                          {dispatch
+                            ? jobs.length + " / " + (service?.max ?? "—") + " 워커"
+                            : jobs.length +
+                              "건 · 검증 " +
+                              jobs.filter((t) => t.gate?.slot).length +
+                              "/" +
+                              (service?.slots ?? 4)}
+                          <small>
+                            {dispatch
+                              ? "준비 " + ready.length + "건"
+                              : service?.autoMerge
+                                ? "자동 병합"
+                                : "수동 병합"}
+                          </small>
+                        </h2>
+                        <small>
+                          {service?.base || "—"} · 마지막 확인{" "}
+                          {service?.lastRun
+                            ? new Date(service.lastRun).toLocaleTimeString("ko-KR")
+                            : "—"}
+                        </small>
+                        {dispatch ? (
+                          controls
+                        ) : (
+                          <div className="slots">
+                            {Array.from({ length: service?.slots || 4 }, (_, i) => {
+                              const item = jobs.find((t) => t.gate?.slot === i + 1);
+                              return (
+                                <button key={i} disabled={!item} onClick={() => item && show(item)}>
+                                  슬롯 {i + 1} ·{" "}
+                                  {item ? (
+                                    <>
+                                      <TicketRef ticket={item} /> {item.gate?.step}
+                                    </>
+                                  ) : (
+                                    "비어 있음"
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {service?.unavailable && <aside>{service.unavailable}</aside>}
+                        {service?.error && <aside>{service.error}</aside>}
+                        {jobs.map((t) => (
+                          <button className="job" key={t.id} onClick={() => show(t)}>
+                            <TicketRef ticket={t} /> {t.title}
+                            <small>{dispatch ? "진행 중" : t.mergeWait || "확인 대기"}</small>
+                          </button>
+                        ))}
+                      </article>
+                    );
+                  })}
                 </div>
+                <div className="metrics">
+                  {metrics.map(([title, n]) => (
+                    <div key={title}>
+                      <small>{title}</small>
+                      <strong>{n}</strong>
+                    </div>
+                  ))}
+                </div>
+                {l.some((t) => t.status === "blocked" && t.error) && (
+                  <>
+                    <h2>자동화 실패</h2>
+                    <div className="grid">
+                      {l.filter((t) => t.status === "blocked" && t.error).map(card)}
+                    </div>
+                  </>
+                )}
               </>
             )}
-            </>}<h2>바로 시작할 수 있는 작업</h2>
+            <h2>바로 시작할 수 있는 작업</h2>
             <div className="grid">{group("ready").map(card)}</div>
           </>
         )}
-        {v === 1 && <Decisions spec={b.spec??undefined} tickets={l} show={show} initial={focus} />}
-        {v === 2 && (
-          <>
-            {list
-              .filter((t) => t.deps.length)
-              .map((t) => (
-                <div className="edge" key={t.id}>
-                  <div>
-                    {t.deps.map((id) => {
-                      const x = l.find((a) => a.id === id);
-                      if (!x) return null;
-                      return (
-                        <button key={id} onClick={() => show(x)}>
-                          {badge(status(x))} {x.code} {x.title}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <ArrowRight />
-                  {card(t)}
-                </div>
-              ))}
-            {!list.some((t) => t.deps.length) && "연결된 티켓이 없습니다."}
-          </>
+        {v === 1 && (
+          <Decisions spec={b.spec ?? undefined} tickets={all} show={show} initial={focus} />
         )}
+        {v === 2 && <Dependencies graph={b.graph} rows={l} visible={list} show={show} />}
         {v >= 3 && (
           <div className="line board-controls">
             {queues.map((name) => (
@@ -816,21 +890,25 @@ function App() {
                 {name}
               </button>
             ))}
-            {!imported&&<><button
-              className="dispatch"
-              disabled={!b.services?.dispatchd.online}
-              onClick={() => toggle("dispatchd", !b.services?.dispatchd.paused)}
-            >
-              <Bot />
-              자동투입{" "}
-              {b.services?.dispatchd.online
-                ? b.services.dispatchd.paused
-                  ? "OFF"
-                  : "ON"
-                : "오프라인"}{" "}
-              · {running.length}/{max}
-            </button>
-            {controls}</>}
+            {!readOnly && (
+              <>
+                <button
+                  className="dispatch"
+                  disabled={!b.services?.dispatchd.online}
+                  onClick={() => toggle("dispatchd", !b.services?.dispatchd.paused)}
+                >
+                  <Bot />
+                  자동투입{" "}
+                  {b.services?.dispatchd.online
+                    ? b.services.dispatchd.paused
+                      ? "OFF"
+                      : "ON"
+                    : "오프라인"}{" "}
+                  · {running.length}/{max}
+                </button>
+                {controls}
+              </>
+            )}
           </div>
         )}
         {v >= 3 && !b.services?.dispatchd.online && running.length > 0 && (
@@ -838,23 +916,19 @@ function App() {
             실행 확인 필요{" "}
             {running.map((t) => (
               <button key={t.id} onClick={() => show(t)}>
-                #{t.id} {t.title}
+                <TicketRef ticket={t} /> {t.title}
               </button>
             ))}
           </aside>
         )}
-        {v >= 3 && (
-          <div className="board">
-            {columnOrder.map(column)}
-          </div>
-        )}
+        {v >= 3 && <div className="board">{columnOrder.map(column)}</div>}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
       </main>
       {selected && (
         <TicketDetail
           key={selected.id}
           t={selected}
-          list={l}
+          list={all}
           close={() => inspect(undefined)}
           show={show}
           decision={(id) => {
@@ -903,7 +977,11 @@ function App() {
                   {field("status", "상태", "", {
                     ...Object.fromEntries(
                       keys
-                        .filter((s) => s !== "ready"&&(edit.kind!=="결정"||["done","canceled","queued"].includes(s)))
+                        .filter(
+                          (s) =>
+                            s !== "ready" &&
+                            (edit.kind !== "결정" || ["done", "canceled", "queued"].includes(s)),
+                        )
                         .map((s) => [s, labels[s as keyof typeof labels]]),
                     ),
                     queued: "대기 · 조건 충족 시 준비",
@@ -964,11 +1042,11 @@ function App() {
                               })
                             }
                           />
-                          #{t.id} {t.title}
+                          <TicketRef ticket={t} /> {t.title}
                         </label>
                       ))}
                   </details>
-                  {edit.kind==="작업"&&field("paths", "작업 경로 (쉼표로 구분)")}
+                  {edit.kind === "작업" && field("paths", "작업 경로 (쉼표로 구분)")}
                   {edit.kind === "작업" && (
                     <label>
                       <input
@@ -991,4 +1069,10 @@ function App() {
     </>
   );
 }
-createRoot(document.querySelector("#root")!).render(<RelayEnvironmentProvider environment={environment}><React.Suspense fallback="불러오는 중…"><App /></React.Suspense></RelayEnvironmentProvider>);
+createRoot(document.querySelector("#root")!).render(
+  <RelayEnvironmentProvider environment={environment}>
+    <React.Suspense fallback="불러오는 중…">
+      <App />
+    </React.Suspense>
+  </RelayEnvironmentProvider>,
+);

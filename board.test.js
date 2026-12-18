@@ -257,3 +257,59 @@ test("new tasks default to dispatch, decisions and opt-outs stay manual", () => 
     assert.equal(b.tickets.at(-1).auto, expected);
   }
 });
+
+import { timings } from "./timings.js";
+test("단계별 시간은 종료된 실행만 집계하고 재시작과 워커 출력을 구분한다", () => {
+  const events = [
+    [0, "워커 시작"],
+    [10, "로그"],
+    [1000, "merging"],
+    [1200, "검증 중 · 테스트"],
+    [2200, "테스트 실패 (1)"],
+    [3000, "검증 중 · 테스트"],
+    [6000, "검증 중 · 빌드"],
+    [9000, "워커 시작"],
+  ].map(([time, text]) => ({ time, text }));
+  const rows = timings([{ events }]);
+  assert.deepEqual(
+    rows.map((x) => x.stage),
+    ["구현", "검증 대기", "테스트"],
+  );
+  assert.deepEqual(rows.at(-1), {
+    tool: "로컬",
+    stage: "테스트",
+    last: 3,
+    n: 2,
+    median: 2,
+    p90: 2.8,
+  });
+});
+
+test("GraphQL rejects conflicting transitions, forged runtime fields and imported ticket edits", async () => {
+  const { api } = await import("./graphql.js");
+  const graph = api(() => JSON.stringify(read()));
+  const before = read();
+  const base = {
+    title: "test",
+    area: "test",
+    priority: 1,
+    note: "",
+    dependencies: [],
+    paths: [],
+    references: [],
+    dispatch: "MANUAL",
+    change: { move: "QUEUE" },
+  };
+  for (const invalid of [
+    { change: { move: "QUEUE", block: "x" } },
+    { managed: true },
+    { id: "ROCHE:X-1" },
+  ]) {
+    const result = graph.request({
+      query: "mutation($input:TaskInput!,$rev:Int!){saveTask(input:$input,rev:$rev){id}}",
+      variables: { input: { ...base, ...invalid }, rev: before.rev },
+    });
+    assert.ok(result.errors?.length);
+  }
+  assert.deepEqual(read(), before);
+});

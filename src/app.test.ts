@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import {mockBoard} from "./fixtures"
+import { mockBoard } from "./fixtures";
 import { expect, test, vi } from "vitest";
 test("renders the four project views and opens ticket creation", async () => {
   document.body.innerHTML = '<div id="root"></div>';
-  mockBoard()
+  mockBoard();
   await import("./main");
   await vi.waitFor(() => expect(document.querySelector("h1")?.textContent).toContain("칸반"));
   expect(document.querySelector("nav")?.textContent).toBe("대시보드결정의존칸반 메뉴 추가");
@@ -14,6 +14,7 @@ test("renders the four project views and opens ticket creation", async () => {
     ),
   ).toEqual(["대기", "막힘"]);
   expect(document.querySelector(".board-controls")?.textContent).not.toContain("프로젝트");
+  expect(document.querySelector(".ticket-head .ticket-ref, .ticket-head strong")).toBeNull();
   document.querySelector<HTMLButtonElement>(".ticket")!.click();
   await vi.waitFor(() =>
     expect(document.querySelector(".ticket-detail")?.textContent).toContain("메뉴 구성"),
@@ -38,6 +39,10 @@ test("renders the four project views and opens ticket creation", async () => {
   await vi.waitFor(() =>
     expect(document.querySelector(".ledger")?.textContent).toContain("Loafer 사양서"),
   );
+  const ref = document.querySelector<HTMLElement>(".ledger .ref .ticket-ref")!;
+  expect(ref.textContent).toBe("U-0001");
+  expect(ref.querySelector("svg")?.getAttribute("aria-label")).toBe("완료");
+  expect(ref.style.color).toBe("var(--status-done)");
   document.querySelector<HTMLButtonElement>(".ledger .ref")!.click();
   await vi.waitFor(() =>
     expect(document.querySelector(".ledger .hit")?.textContent).toContain("메뉴 구성"),

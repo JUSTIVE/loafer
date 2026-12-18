@@ -1,3 +1,4 @@
+import { TicketCode, TicketRef } from "./Insights";
 import { useState } from "react";
 import { X, Pencil } from "lucide-react";
 import type { Ticket } from "./main";
@@ -20,7 +21,7 @@ export function TicketDetail({
   decision: (id: number) => void;
   edit: () => void;
 }) {
-  const lf=(id:number)=>list.find(x=>x.id===id)?.code||"#"+id;
+  const lf = (id: number) => list.find((x) => x.id === id)?.code || "#" + id;
   const [log, setLog] = useState("");
   const [loading, busy] = useState(false);
   async function load() {
@@ -46,7 +47,14 @@ export function TicketDetail({
               {part}
             </a>
           );
-        const x = list.find(x=>x.code===part||(!t.imported&&x.id===Number(part.replace(/^([A-Z]+-|#)/, ""))));
+        const x = list.find(
+          (x) =>
+            x.code === part ||
+            (!t.imported &&
+              /^(?:U-|#)\d+$/.test(part) &&
+              x.id === Number(part.replace(/^(U-|#)/, "")) &&
+              (!part.startsWith("U-") || x.kind === "결정")),
+        );
         if (!x || !/^([A-Z]+-|#)\d+$/.test(part)) return part;
         return (
           <button
@@ -54,7 +62,7 @@ export function TicketDetail({
             className="ref"
             onClick={() => (part.startsWith("U-") ? decision(x.id) : show(x))}
           >
-            {part}
+            <TicketRef code={part} ticket={x} />
           </button>
         );
       });
@@ -67,13 +75,7 @@ export function TicketDetail({
     ["선행 티켓", ids(t.deps)],
     ["파일 대기", ids(t.fileDeps)],
     ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
-    [
-      "쓰기 경로",
-      t.paths
-        .split(",")
-        .map((v) => v.trim())
-        .join("\n"),
-    ],
+    ["쓰기 경로", (t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
     ["담당", t.agent || (t.startedAt ? "Codex" : "")],
     ["로컬 브랜치", t.localBranch],
     ["병합 커밋", t.mergeCommit],
@@ -84,6 +86,7 @@ export function TicketDetail({
     ["병합 조건", t.mergeCondition],
     ["메모", t.note],
     ["원문", t.quote],
+    ["참조 티켓", t.refCodes?.join(" ")],
     [
       "결정 참조",
       [
@@ -104,21 +107,25 @@ export function TicketDetail({
       onCancel={close}
     >
       <div className="line">
-        <code>{lf(t.id)}</code>
+        <code>
+          <TicketCode code={lf(t.id)} />
+        </code>
         <span>{t.area}</span>
         <span>{labels[(t.column || t.status) as keyof typeof labels]}</span>
         {t.priority != null && (
-          <code>
+          <code className="rank" data-rank={t.priority < 0 ? "x" : Math.min(4, t.priority)}>
             {t.priority <= -100
               ? "px" + (t.priority < -100 ? "+" + (-100 - t.priority) : "")
               : "p" + t.priority}
           </code>
         )}
         {t.arch && <span>검토 {t.arch === "approved" ? "승인" : "대기"}</span>}
-        {!t.imported&&<button className="detail-edit" disabled={t.managed} onClick={edit}>
-          <Pencil />
-          편집
-        </button>}
+        {!t.imported && !location.hostname.endsWith(".ts.net") && (
+          <button className="detail-edit" disabled={t.managed} onClick={edit}>
+            <Pencil />
+            편집
+          </button>
+        )}
         <button aria-label="닫기" onClick={close}>
           <X />
         </button>
