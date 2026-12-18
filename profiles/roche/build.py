@@ -66,6 +66,14 @@ edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"
 shutil.copy(here / "scopes.go", "internal/queue/loafer_scopes.go")
 shutil.copy(here / "scopes_test.go", "internal/queue/loafer_scopes_test.go")
 shutil.copy(here / "functions.go", "cmd/q/loafer_functions.go")
+shutil.copy(here / "overlap.go", "internal/queue/loafer_overlap.go")
+shutil.copy(here / "overlap_test.go", "internal/queue/loafer_overlap_test.go")
+block("internal/queue/queue.go", "func Overlap(", "func DispatchLess(", "")
+edit(
+    "internal/queue/queue.go",
+    "type Item struct {",
+    "type Item struct {\n writesIndex lazyIndex\n readsIndex lazyIndex",
+)
 edit(
     "internal/queue/glob.go",
     "func PatternsOverlap(a, b string) bool {",
