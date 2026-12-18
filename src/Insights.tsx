@@ -70,13 +70,15 @@ export function StagePanel({
   phase?: "GATE" | "MERGE";
   at?: number;
 }) {
-  const [host, setHost] = useState("전체");
+  const [selected, setHost] = useState<string | null>(null);
+  const hosts = [
+    ...new Set(steps.flatMap((s) => (s.phase === "GATE" && s.host ? [s.host] : []))),
+  ].sort((a, b) => Number(a === "LOCAL") - Number(b === "LOCAL") || a.localeCompare(b));
+  const host = selected && hosts.includes(selected) ? selected : null;
   const order = ["rebase", "pr_create", "pr_merge"];
   const rows = steps
     .filter((s) => !phase || s.phase === phase)
-    .filter(
-      (s) => phase !== "GATE" || host === "전체" || s.host === (host === "M1" ? "M1" : "LOCAL"),
-    );
+    .filter((s) => phase !== "GATE" || host === null || s.host === host);
   if (phase === "MERGE") rows.sort((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage));
   const totals = rows.filter((r) => r.stage.endsWith("_total"));
   const parts = rows.filter((r) => !r.stage.endsWith("_total"));
@@ -131,11 +133,11 @@ export function StagePanel({
               ? "병합 단계"
               : "단계별 소요 시간"}
         </h2>
-        {phase === "GATE" && (
+        {phase === "GATE" && hosts.length > 0 && (
           <div role="group" aria-label="실행 위치 필터">
-            {["전체", "M1", "로컬"].map((h) => (
-              <button key={h} aria-pressed={host === h} onClick={() => setHost(h)}>
-                {h}
+            {[null, ...hosts].map((h) => (
+              <button key={h ?? ""} aria-pressed={host === h} onClick={() => setHost(h)}>
+                {h === null ? "전체" : h === "LOCAL" ? "로컬" : h}
               </button>
             ))}
           </div>

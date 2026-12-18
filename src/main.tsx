@@ -2,7 +2,16 @@ import { Dependencies } from "./Dependencies";
 import { MergeDashboard } from "./MergeDashboard";
 import { Areas, StagePanel, TicketCode, TicketRef, statusIcons } from "./Insights";
 import { RelayEnvironmentProvider } from "react-relay";
-import { useBoard, saveTicket, control, environment, imported, readOnly } from "./relay";
+import {
+  useBoard,
+  saveTicket,
+  control,
+  environment,
+  imported,
+  readOnly,
+  projectKey,
+  panel,
+} from "./relay";
 import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
@@ -119,7 +128,7 @@ function showScrollbar({ target }: React.UIEvent<HTMLDivElement>) {
 }
 
 function App() {
-  const { b, live, hasRoche } = useBoard();
+  const { b, live, projects } = useBoard();
   const [detail, inspect] = useState<number>();
   const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
@@ -575,16 +584,23 @@ function App() {
           <i>
             <Command />
           </i>
-          {hasRoche ? (
+          {projects.length > 1 ? (
             <select
               aria-label="프로젝트 선택"
-              value={imported ? "roche" : "local"}
+              value={projectKey}
               onChange={(e) =>
-                location.assign(e.target.value === "roche" ? "/?project=roche" : "/")
+                location.assign(
+                  e.target.value === "LOCAL"
+                    ? "/"
+                    : "/?project=" + encodeURIComponent(e.target.value.toLowerCase()),
+                )
               }
             >
-              <option value="local">{imported ? "Loafer" : b.name}</option>
-              <option value="roche">Roche</option>
+              {projects.map(({ key, name }) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
             </select>
           ) : (
             b.name
@@ -731,20 +747,21 @@ function App() {
           )}
           {readOnly ? (
             <small>
-              {imported && (
+              {panel && (
                 <a
-                  className="roche-controls"
+                  className="project-controls"
                   href={
                     new URL(
-                      "/?legacy=1",
+                      panel.path,
                       location.protocol +
                         "//" +
                         location.hostname +
-                        (location.hostname.endsWith(".ts.net") ? ":8443" : ":8765"),
+                        ":" +
+                        (location.hostname.endsWith(".ts.net") ? panel.tailnet : panel.local),
                     ).href
                   }
                 >
-                  Roche 운영 패널 ↗
+                  {b.name} 운영 패널 ↗
                 </a>
               )}{" "}
               읽기 전용 {b.importedAt && new Date(b.importedAt).toLocaleString("ko-KR")}

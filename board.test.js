@@ -313,3 +313,18 @@ test("GraphQL rejects conflicting transitions, forged runtime fields and importe
   }
   assert.deepEqual(read(), before);
 });
+
+test("GraphQL discovers registered project keys and rejects unknown projects", async () => {
+  const { api } = await import("./graphql.js");
+  const graph = api(
+    () => JSON.stringify(read()),
+    [{ key: "DEMO", name: "Demo", database: "schema.sql" }],
+  );
+  const { data } = graph.request({ query: "{ projects { key name } }" });
+  assert.deepEqual(
+    data.projects.map((p) => p.key),
+    ["LOCAL", "DEMO"],
+  );
+  const result = graph.request({ query: '{ project(key:"unknown") { id } }' });
+  assert.ok(result.errors?.length);
+});

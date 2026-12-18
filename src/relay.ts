@@ -26,7 +26,12 @@ import menu, { type BoardDataMenuMutation } from "./__generated__/BoardDataMenuM
 import pause, { type BoardDataPauseMutation } from "./__generated__/BoardDataPauseMutation.graphql";
 import limit, { type BoardDataLimitMutation } from "./__generated__/BoardDataLimitMutation.graphql";
 import type { Ticket } from "./main";
-export const imported = new URLSearchParams(location.search).get("project") === "roche";
+import { project as profile } from "../profiles/roche/project.js";
+export const projectKey =
+  new URLSearchParams(location.search).get("project")?.toUpperCase() || "LOCAL";
+export const imported = projectKey !== "LOCAL";
+const adapter = [profile].find((source) => source.key === projectKey);
+export const panel = adapter?.panel;
 export const readOnly = imported || location.hostname.endsWith(".ts.net");
 const network = Network.create(
   async (op, variables) => {
@@ -177,12 +182,13 @@ function row(t: Data): Ticket & { id: number } {
 }
 export function useBoard() {
   const [live, connected] = useState(true);
-  const { project, hasRoche } = useLazyLoadQuery<BoardDataQuery>(query, {
-    key: imported ? "ROCHE" : "LOCAL",
+  const { project, projects } = useLazyLoadQuery<BoardDataQuery>(query, {
+    key: projectKey,
   });
   useEffect(() => {
     if (imported) {
-      const source = new EventSource("/api/roche-events");
+      if (!adapter) return;
+      const source = new EventSource(adapter.events);
       let request:
         | ReturnType<ReturnType<typeof fetchQuery<BoardDataQuery>>["subscribe"]>
         | undefined;
@@ -201,7 +207,7 @@ export function useBoard() {
         request = fetchQuery<BoardDataQuery>(
           environment,
           query,
-          { key: "ROCHE" },
+          { key: projectKey },
           { fetchPolicy: "network-only" },
         ).subscribe({ next: () => connected(true), error: () => connected(false) });
       };
@@ -222,7 +228,7 @@ export function useBoard() {
     };
   }, []);
   const b = useMemo(() => ({ ...project, tickets: project.tickets.map(row) }), [project]);
-  return { b, hasRoche, live };
+  return { b, projects, live };
 }
 function mutate<T extends MutationParameters>(
   mutation: ConcreteRequest,

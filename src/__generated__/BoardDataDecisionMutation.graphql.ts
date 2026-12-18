@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<88861a768e6c7df47ad0e43ba10934be>>
+ * @generated SignedSource<<ec4f7f01e7169ce54b528f3796ee8317>>
  * @lightSyntaxTransform
  */
 
@@ -12,7 +12,6 @@ export type DecisionAction = "OPEN" | "RESOLVE" | "WITHDRAW";
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 export type DecisionInput = {
   action: DecisionAction;
@@ -295,7 +294,7 @@ export type BoardDataDecisionMutation$data = {
       readonly worktree?: string | null | undefined;
     }>;
     readonly timings: ReadonlyArray<{
-      readonly host: TimingHost | null | undefined;
+      readonly host: string | null | undefined;
       readonly last: number;
       readonly lastAt: number | null | undefined;
       readonly median: number;

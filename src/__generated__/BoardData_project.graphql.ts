@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<57515575ff02fce8d5921c316c64516d>>
+ * @generated SignedSource<<a52cd985bc22fb561c8c5c77a51b35d3>>
  * @lightSyntaxTransform
  */
 
@@ -11,7 +11,6 @@ import { ReaderFragment } from 'relay-runtime';
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 import { FragmentRefs } from "relay-runtime";
 export type BoardData_project$data = {
@@ -276,7 +275,7 @@ export type BoardData_project$data = {
     readonly worktree?: string | null | undefined;
   }>;
   readonly timings: ReadonlyArray<{
-    readonly host: TimingHost | null | undefined;
+    readonly host: string | null | undefined;
     readonly last: number;
     readonly lastAt: number | null | undefined;
     readonly median: number;

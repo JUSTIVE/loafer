@@ -6,7 +6,7 @@ import { StagePanel, type Steps } from "./Insights";
 test("실행 위치는 게이트에만 적용하고 병합 단계는 따로 표시한다", async () => {
   const base = { tool: "train_gate", lastAt: 100, n: 3, last: 2, median: 3, p90: 4 };
   const steps: Steps = [
-    { ...base, stage: "m1:install", phase: "GATE", host: "M1" },
+    { ...base, stage: "install", phase: "GATE", host: "runner-42" },
     { ...base, stage: "lint", phase: "GATE", host: "LOCAL" },
     { ...base, stage: "pr_merge", phase: "MERGE", host: null },
     { ...base, stage: "select", phase: null, host: null },
@@ -21,9 +21,9 @@ test("실행 위치는 게이트에만 적용하고 병합 단계는 따로 표�
   );
   await vi.waitFor(() => expect(el.querySelectorAll(".step-row")).toHaveLength(3));
   const tabs = el.querySelectorAll("button");
-  expect(Array.from(tabs, (t) => t.textContent)).toEqual(["전체", "M1", "로컬"]);
+  expect(Array.from(tabs, (t) => t.textContent)).toEqual(["전체", "runner-42", "로컬"]);
   for (const [i, name] of [
-    [1, "m1:install"],
+    [1, "install"],
     [2, "lint"],
   ] as const) {
     tabs[i].click();

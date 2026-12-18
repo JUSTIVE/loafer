@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<049124399602bf65f54ffac08c3536f5>>
+ * @generated SignedSource<<b43a08709499fa015eb2c4b9b5378d84>>
  * @lightSyntaxTransform
  */
 
@@ -12,7 +12,6 @@ export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
 export type ServiceName = "dispatchd" | "merged";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 export type BoardDataPauseMutation$variables = {
   paused: boolean;
@@ -281,7 +280,7 @@ export type BoardDataPauseMutation$data = {
       readonly worktree?: string | null | undefined;
     }>;
     readonly timings: ReadonlyArray<{
-      readonly host: TimingHost | null | undefined;
+      readonly host: string | null | undefined;
       readonly last: number;
       readonly lastAt: number | null | undefined;
       readonly median: number;

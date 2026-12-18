@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<e8dead26057c42c7137e87be022098ad>>
+ * @generated SignedSource<<8f83e5eeadf5797976f3ac10373e226c>>
  * @lightSyntaxTransform
  */
 
@@ -12,7 +12,6 @@ export type ActiveAction = "QUEUE" | "REQUEST_REVIEW" | "START" | "SUBMIT";
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 export type TaskInput = {
   agent?: string | null | undefined;
@@ -318,7 +317,7 @@ export type BoardDataTaskMutation$data = {
       readonly worktree?: string | null | undefined;
     }>;
     readonly timings: ReadonlyArray<{
-      readonly host: TimingHost | null | undefined;
+      readonly host: string | null | undefined;
       readonly last: number;
       readonly lastAt: number | null | undefined;
       readonly median: number;

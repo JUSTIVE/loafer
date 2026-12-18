@@ -6,7 +6,6 @@ import { DatabaseSync } from "node:sqlite";
 import { save } from "./store.js";
 import { setWorkerLimit, pause } from "./services.js";
 const schema = buildSchema(readFileSync(new URL("./schema.graphql", import.meta.url), "utf8"));
-const external = ".loafer-roche.db";
 const uid = (id) => "U-" + String(id).padStart(4, "0");
 const numbers = (s) => (s?.match(/U-\d+/g) || []).map((x) => Number(x.slice(2)));
 function phase(t) {
@@ -112,8 +111,8 @@ function local(b) {
     tickets,
   );
 }
-function roche() {
-  if (!existsSync(external)) throw Error("Roche 스냅샷 없음");
+function importedProject({ key, name, database: external }) {
+  if (!existsSync(external)) throw Error("프로젝트 스냅샷 없음");
   const db = new DatabaseSync(external, { readOnly: true });
   try {
     db.exec("BEGIN");
@@ -142,7 +141,7 @@ function roche() {
       .all()
       .map((t) => ({
         ...t,
-        id: "ROCHE:" + t.code,
+        id: key + ":" + t.code,
         number: t.id,
         __typename: "ImportedTicket",
         reason: t.blocked || t.canceled,
@@ -157,8 +156,8 @@ function roche() {
       map.get(r.ticket)[r.kind === "file" ? "fileDeps" : "deps"].push(r.target);
     return relate(
       {
-        id: "ROCHE",
-        name: "Roche",
+        id: key,
+        name,
         rev: 0,
         importedAt: at,
         ledger: [...ledger.values()],
@@ -209,13 +208,25 @@ function write(rev, input, kind) {
   }
   save({ ticket, rev });
 }
-export function api(snapshot) {
+export function api(snapshot, profiles = []) {
+  const sources = new Map(profiles.map((source) => [source.key, source]));
   const current = () => local(JSON.parse(snapshot()));
+  const resolveProject = (key) => {
+    if (key === "LOCAL") return current();
+    const source = sources.get(key);
+    if (!source) throw Error("등록되지 않은 프로젝트입니다");
+    return importedProject(source);
+  };
   const rootValue = {
-    hasRoche: () => existsSync(external),
-    project: ({ key }) => (key === "ROCHE" ? roche() : current()),
+    projects: () => [
+      { key: "LOCAL", name: JSON.parse(snapshot()).name },
+      ...Array.from(sources.values()).filter((source) => existsSync(source.database)),
+    ],
+    project: ({ key }) => resolveProject(key),
     node: ({ id }) => {
-      const project = id.startsWith("ROCHE") ? roche() : current();
+      const key = id.split(":")[0];
+      if (!["LOCAL", "menu"].includes(key) && !sources.has(key)) return null;
+      const project = resolveProject(key === "menu" ? "LOCAL" : key);
       return [project, ...project.menus, ...project.tickets].find((x) => x.id === id);
     },
     saveTask: ({ rev, input }) => {

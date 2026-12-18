@@ -1,3 +1,4 @@
+import { project as profile } from "./profiles/roche/project.js";
 import { joinRoche } from "./roche-sync.js";
 import { api } from "./graphql.js";
 import { createServer } from "node:http";
@@ -18,7 +19,7 @@ import { state, reason, fileDependencies } from "./model.js";
 const port = Number(process.env.LOAFER_PORT || 4317);
 const db = resolve(process.env.LOAFER_DB || ".loafer.db");
 const clients = new Set();
-const graph = api(snapshot);
+const graph = api(snapshot, [profile]);
 const tailnetHost = existsSync(".loafer-tailnet-host")
   ? readFileSync(".loafer-tailnet-host", "utf8").trim()
   : "";
@@ -86,7 +87,7 @@ const server = createServer(async (req, res) => {
     const remote = !!tailnetHost && req.headers.host === tailnetHost;
     if (!remote && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || ""))
       throw Error("Host");
-    if (req.method === "GET" && url === "/api/roche-events") return joinRoche(res);
+    if (req.method === "GET" && url === profile.events) return joinRoche(res);
     if (
       remote &&
       url.startsWith("/api/") &&

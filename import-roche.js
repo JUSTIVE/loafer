@@ -1,3 +1,4 @@
+import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
 import { DatabaseSync } from "node:sqlite";
@@ -24,7 +25,7 @@ const graph = await fetch("http://127.0.0.1:8765/api/graph").then((r) => {
   if (!r.ok) throw Error("그래프 조회 실패");
   return r.json();
 });
-const db = new DatabaseSync(".loafer-roche.db");
+const db = new DatabaseSync(profile.database);
 db.exec(`PRAGMA foreign_keys=ON;PRAGMA busy_timeout=5000;BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS snapshot(at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS queues(name TEXT PRIMARY KEY,label TEXT NOT NULL);
@@ -68,7 +69,7 @@ const hidden = new Set([
   "vitest-shuffle",
 ]);
 const mergeStages = ["rebase", "pr_create", "pr_merge"];
-for (const { tool, stage, n, last, median, p90, last_at } of metrics?.stages || []) {
+for (const { tool, stage, n, last, median, p90, last_at, host } of metrics?.stages || []) {
   if (
     tool &&
     stage &&
@@ -87,7 +88,9 @@ for (const { tool, stage, n, last, median, p90, last_at } of metrics?.stages || 
       p90,
       last_at ?? null,
       phase,
-      phase === "GATE" ? (/^m1[:_]/.test(stage) ? "M1" : "LOCAL") : null,
+      phase === "GATE"
+        ? (typeof host === "string" && host.trim()) || profile.stageHost(stage)
+        : null,
     );
   }
 }

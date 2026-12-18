@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<705faa4dd38ca7708e13e97153562bba>>
+ * @generated SignedSource<<a8d3f12bc6f23d9567c2a6f13d628960>>
  * @lightSyntaxTransform
  */
 
@@ -11,14 +11,11 @@ import { ConcreteRequest } from 'relay-runtime';
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type ProjectKey = "LOCAL" | "ROCHE";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 export type BoardDataQuery$variables = {
-  key: ProjectKey;
+  key: string;
 };
 export type BoardDataQuery$data = {
-  readonly hasRoche: boolean;
   readonly project: {
     readonly dashboard: {
       readonly at: number;
@@ -281,7 +278,7 @@ export type BoardDataQuery$data = {
       readonly worktree?: string | null | undefined;
     }>;
     readonly timings: ReadonlyArray<{
-      readonly host: TimingHost | null | undefined;
+      readonly host: string | null | undefined;
       readonly last: number;
       readonly lastAt: number | null | undefined;
       readonly median: number;
@@ -292,6 +289,10 @@ export type BoardDataQuery$data = {
       readonly tool: string;
     }>;
   };
+  readonly projects: ReadonlyArray<{
+    readonly key: string;
+    readonly name: string;
+  }>;
 };
 export type BoardDataQuery = {
   response: BoardDataQuery$data;
@@ -310,28 +311,40 @@ v1 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "hasRoche",
+  "name": "name",
   "storageKey": null
 },
-v2 = [
+v2 = {
+  "alias": null,
+  "args": null,
+  "concreteType": "ProjectSummary",
+  "kind": "LinkedField",
+  "name": "projects",
+  "plural": true,
+  "selections": [
+    {
+      "alias": null,
+      "args": null,
+      "kind": "ScalarField",
+      "name": "key",
+      "storageKey": null
+    },
+    (v1/*:: as any*/)
+  ],
+  "storageKey": null
+},
+v3 = [
   {
     "kind": "Variable",
     "name": "key",
     "variableName": "key"
   }
 ],
-v3 = {
-  "alias": null,
-  "args": null,
-  "kind": "ScalarField",
-  "name": "id",
-  "storageKey": null
-},
 v4 = {
   "alias": null,
   "args": null,
   "kind": "ScalarField",
-  "name": "name",
+  "name": "id",
   "storageKey": null
 },
 v5 = {
@@ -680,7 +693,7 @@ v18 = {
       "name": "queues",
       "plural": true,
       "selections": [
-        (v4/*:: as any*/),
+        (v1/*:: as any*/),
         (v10/*:: as any*/),
         {
           "alias": null,
@@ -705,7 +718,7 @@ v18 = {
       "plural": true,
       "selections": [
         (v7/*:: as any*/),
-        (v4/*:: as any*/),
+        (v1/*:: as any*/),
         (v17/*:: as any*/)
       ],
       "storageKey": null
@@ -899,8 +912,8 @@ v29 = {
   "name": "menus",
   "plural": true,
   "selections": [
-    (v3/*:: as any*/),
     (v4/*:: as any*/),
+    (v1/*:: as any*/),
     (v28/*:: as any*/)
   ],
   "storageKey": null
@@ -1037,7 +1050,7 @@ v36 = {
   "storageKey": null
 },
 v37 = [
-  (v3/*:: as any*/),
+  (v4/*:: as any*/),
   (v33/*:: as any*/)
 ],
 v38 = [
@@ -1465,17 +1478,17 @@ return {
     "metadata": null,
     "name": "BoardDataQuery",
     "selections": [
-      (v1/*:: as any*/),
+      (v2/*:: as any*/),
       {
         "alias": null,
-        "args": (v2/*:: as any*/),
+        "args": (v3/*:: as any*/),
         "concreteType": "Project",
         "kind": "LinkedField",
         "name": "project",
         "plural": false,
         "selections": [
-          (v3/*:: as any*/),
           (v4/*:: as any*/),
+          (v1/*:: as any*/),
           (v5/*:: as any*/),
           (v8/*:: as any*/),
           (v18/*:: as any*/),
@@ -1494,7 +1507,7 @@ return {
             "plural": true,
             "selections": [
               (v32/*:: as any*/),
-              (v3/*:: as any*/),
+              (v4/*:: as any*/),
               (v33/*:: as any*/),
               (v6/*:: as any*/),
               (v34/*:: as any*/),
@@ -1530,17 +1543,17 @@ return {
     "kind": "Operation",
     "name": "BoardDataQuery",
     "selections": [
-      (v1/*:: as any*/),
+      (v2/*:: as any*/),
       {
         "alias": null,
-        "args": (v2/*:: as any*/),
+        "args": (v3/*:: as any*/),
         "concreteType": "Project",
         "kind": "LinkedField",
         "name": "project",
         "plural": false,
         "selections": [
-          (v3/*:: as any*/),
           (v4/*:: as any*/),
+          (v1/*:: as any*/),
           (v5/*:: as any*/),
           (v8/*:: as any*/),
           (v18/*:: as any*/),
@@ -1559,7 +1572,7 @@ return {
             "plural": true,
             "selections": [
               (v32/*:: as any*/),
-              (v3/*:: as any*/),
+              (v4/*:: as any*/),
               (v33/*:: as any*/),
               (v6/*:: as any*/),
               (v34/*:: as any*/),
@@ -1575,7 +1588,7 @@ return {
                 "plural": true,
                 "selections": [
                   (v32/*:: as any*/),
-                  (v3/*:: as any*/),
+                  (v4/*:: as any*/),
                   (v33/*:: as any*/)
                 ],
                 "storageKey": null
@@ -1592,16 +1605,16 @@ return {
     ]
   },
   "params": {
-    "cacheID": "9cc466508ea75475b98c7b5d4fc0f6c0",
+    "cacheID": "9722b19ae18c63127ccaa2d03e38a916",
     "id": null,
     "metadata": {},
     "name": "BoardDataQuery",
     "operationKind": "query",
-    "text": "query BoardDataQuery(\n  $key: ProjectKey!\n) {\n  hasRoche\n  project(key: $key) {\n    id\n    name\n    rev\n    graph {\n      nodes {\n        code\n        layer\n        ready\n        frontier\n        ghost\n        reasons\n      }\n      edges {\n        source\n        target\n        kind\n      }\n    }\n    dashboard {\n      at\n      goal\n      hour\n      day\n      waitMedian\n      waitP90\n      gateAttempts\n      gateFailed\n      mergeAttempts\n      mergeFailed\n      hours {\n        at\n        merged\n        failures\n        peak\n        mergedCodes\n        failedCodes\n      }\n      timeline {\n        code\n        attempts\n        result\n        reason\n        gateStart\n        gateEnd\n        waitStart\n        waitEnd\n        mergeStart\n        mergeEnd\n      }\n      queues {\n        name\n        day\n        week\n        median\n        p90\n        failed\n        attempts\n      }\n      failures {\n        kind\n        name\n        n\n      }\n      retries {\n        code\n        attempts\n        failed\n        merges\n      }\n      slow {\n        code\n        kind\n        age\n      }\n    }\n    timings {\n      phase\n      host\n      lastAt\n      tool\n      stage\n      n\n      last\n      median\n      p90\n    }\n    ledger {\n      code\n      day\n      quote\n      summary\n      compressed\n      scopes\n      refs\n      supersedes\n    }\n    importedAt\n    spec\n    menus {\n      id\n      name\n      area\n    }\n    services {\n      dispatchd {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n      merged {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n    }\n    tickets {\n      __typename\n      id\n      number\n      code\n      title\n      area\n      priority\n      note\n      dependencies {\n        __typename\n        id\n        number\n      }\n      ... on Decision {\n        scopes\n        quote\n        compressed\n        replaces {\n          id\n          number\n        }\n        resolution {\n          __typename\n          ... on ResolvedDecision {\n            summary\n            day\n          }\n          ... on WithdrawnDecision {\n            reason\n          }\n          ... on PendingDecision {\n            reason\n          }\n        }\n      }\n      ... on Task {\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        references {\n          id\n          number\n        }\n        agent\n        brief\n        archNote\n        mergeCondition\n        dispatch\n        events {\n          time\n          text\n        }\n        phase {\n          __typename\n          ... on Waiting {\n            reason\n          }\n          ... on Ready {\n            dispatchHold\n          }\n          ... on Reviewing {\n            reason\n          }\n          ... on Running {\n            worker {\n              startedAt\n              worktree\n            }\n          }\n          ... on Blocked {\n            reason\n          }\n          ... on Canceled {\n            reason\n          }\n          ... on ManualMerge {\n            message\n          }\n          ... on MergeQueued {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n          }\n          ... on Verifying {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            slot\n            step\n            startedAt\n          }\n          ... on Verified {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            tree\n          }\n          ... on Integrating {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            commit\n          }\n          ... on Completed {\n            result\n          }\n          ... on Merged {\n            commit\n            mergedAt\n            startedAt\n            branch\n            worktree\n            result\n          }\n        }\n      }\n      ... on ImportedTicket {\n        stage\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        agent\n        brief\n        result\n        reason\n        archNote\n        mergeCondition\n        decisionRef\n        worktree\n      }\n    }\n  }\n}\n"
+    "text": "query BoardDataQuery(\n  $key: ID!\n) {\n  projects {\n    key\n    name\n  }\n  project(key: $key) {\n    id\n    name\n    rev\n    graph {\n      nodes {\n        code\n        layer\n        ready\n        frontier\n        ghost\n        reasons\n      }\n      edges {\n        source\n        target\n        kind\n      }\n    }\n    dashboard {\n      at\n      goal\n      hour\n      day\n      waitMedian\n      waitP90\n      gateAttempts\n      gateFailed\n      mergeAttempts\n      mergeFailed\n      hours {\n        at\n        merged\n        failures\n        peak\n        mergedCodes\n        failedCodes\n      }\n      timeline {\n        code\n        attempts\n        result\n        reason\n        gateStart\n        gateEnd\n        waitStart\n        waitEnd\n        mergeStart\n        mergeEnd\n      }\n      queues {\n        name\n        day\n        week\n        median\n        p90\n        failed\n        attempts\n      }\n      failures {\n        kind\n        name\n        n\n      }\n      retries {\n        code\n        attempts\n        failed\n        merges\n      }\n      slow {\n        code\n        kind\n        age\n      }\n    }\n    timings {\n      phase\n      host\n      lastAt\n      tool\n      stage\n      n\n      last\n      median\n      p90\n    }\n    ledger {\n      code\n      day\n      quote\n      summary\n      compressed\n      scopes\n      refs\n      supersedes\n    }\n    importedAt\n    spec\n    menus {\n      id\n      name\n      area\n    }\n    services {\n      dispatchd {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n      merged {\n        online\n        paused\n        max\n        slots\n        autoMerge\n        lastRun\n        error\n        base\n        unavailable\n      }\n    }\n    tickets {\n      __typename\n      id\n      number\n      code\n      title\n      area\n      priority\n      note\n      dependencies {\n        __typename\n        id\n        number\n      }\n      ... on Decision {\n        scopes\n        quote\n        compressed\n        replaces {\n          id\n          number\n        }\n        resolution {\n          __typename\n          ... on ResolvedDecision {\n            summary\n            day\n          }\n          ... on WithdrawnDecision {\n            reason\n          }\n          ... on PendingDecision {\n            reason\n          }\n        }\n      }\n      ... on Task {\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        references {\n          id\n          number\n        }\n        agent\n        brief\n        archNote\n        mergeCondition\n        dispatch\n        events {\n          time\n          text\n        }\n        phase {\n          __typename\n          ... on Waiting {\n            reason\n          }\n          ... on Ready {\n            dispatchHold\n          }\n          ... on Reviewing {\n            reason\n          }\n          ... on Running {\n            worker {\n              startedAt\n              worktree\n            }\n          }\n          ... on Blocked {\n            reason\n          }\n          ... on Canceled {\n            reason\n          }\n          ... on ManualMerge {\n            message\n          }\n          ... on MergeQueued {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n          }\n          ... on Verifying {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            slot\n            step\n            startedAt\n          }\n          ... on Verified {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            tree\n          }\n          ... on Integrating {\n            candidate {\n              branch\n              head\n              worktree\n              queuedAt\n              position\n              message\n            }\n            commit\n          }\n          ... on Completed {\n            result\n          }\n          ... on Merged {\n            commit\n            mergedAt\n            startedAt\n            branch\n            worktree\n            result\n          }\n        }\n      }\n      ... on ImportedTicket {\n        stage\n        paths\n        fileDependencies {\n          id\n          number\n        }\n        agent\n        brief\n        result\n        reason\n        archNote\n        mergeCondition\n        decisionRef\n        worktree\n      }\n    }\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "a750a9663103f62a143f347ef36dc931";
+(node as any).hash = "8785cf70d2f893e64824860cb1832882";
 
 export default node;

@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<81c1ed5bc016480a4bfb1e1b17077bc3>>
+ * @generated SignedSource<<bf9afe30847fc2c6ea0c9813ab652271>>
  * @lightSyntaxTransform
  */
 
@@ -11,7 +11,6 @@ import { ConcreteRequest } from 'relay-runtime';
 export type Dispatch = "AUTOMATIC" | "MANUAL";
 export type ImportedStage = "arch" | "blocked" | "canceled" | "done" | "merging" | "queued" | "ready" | "running";
 export type LinkKind = "DEPENDENCY" | "FILE";
-export type TimingHost = "LOCAL" | "M1";
 export type TimingPhase = "GATE" | "MERGE";
 export type BoardDataSubscription$variables = Record<PropertyKey, never>;
 export type BoardDataSubscription$data = {
@@ -277,7 +276,7 @@ export type BoardDataSubscription$data = {
       readonly worktree?: string | null | undefined;
     }>;
     readonly timings: ReadonlyArray<{
-      readonly host: TimingHost | null | undefined;
+      readonly host: string | null | undefined;
       readonly last: number;
       readonly lastAt: number | null | undefined;
       readonly median: number;

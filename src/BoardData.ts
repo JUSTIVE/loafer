@@ -273,8 +273,11 @@ export const service = graphql`
   }
 `;
 export const query = graphql`
-  query BoardDataQuery($key: ProjectKey!) {
-    hasRoche
+  query BoardDataQuery($key: ID!) {
+    projects {
+      key
+      name
+    }
     project(key: $key) {
       ...BoardData_project @relay(mask: false)
     }
