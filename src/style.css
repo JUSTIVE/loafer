@@ -886,7 +886,9 @@ button:disabled {
   opacity: 0.62;
 }
 .ticket-detail {
-  width: min(660px, 96vw);
+  width: min(840px, 96vw);
+  max-height: 80dvh;
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 .ticket-detail .detail-edit {
