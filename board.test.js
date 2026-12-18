@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readDashboard, saveDashboard } from "./dashboard.js";
+import { summarizeDispatch } from "./roche-sync.js";
 process.env.LOAFER_DB = ":memory:";
 process.env.AUTO_MERGE = "1";
 process.env.BASE_BRANCH = "main";
@@ -7,6 +10,52 @@ process.env.MAX_WORKERS = "4";
 const { read, save, update } = await import("./store.js");
 const { claim } = await import("./runner.js");
 const { state, reason } = await import("./model.js");
+test("Roche dispatch counts include triage and discard stale offline workers", () => {
+  const status = {
+    alive: true,
+    paused: true,
+    max_workers: 12,
+    workers: [{ mode: "work" }, { mode: "triage", log: "/local/worker.log" }],
+  };
+  assert.deepEqual(summarizeDispatch(status), {
+    alive: true, paused: true, max: 12, work: 1, triage: 1,
+  });
+  assert.deepEqual(summarizeDispatch({ ...status, alive: false }), {
+    alive: false, paused: true, max: 12, work: 0, triage: 0,
+  });
+});
+test("dashboard imports both known and unknown merge wait durations", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    saveDashboard(db, {
+      now: 100,
+      merge_goal_per_hour: 1,
+      merged_1h: 0,
+      merged_24h: 0,
+      wait: { median: null, p90: null },
+      failures: {
+        gate_attempts: 0, gate_failed: 0, merge_attempts: 0, merge_failed: 0,
+        reasons_7d: [], top_stages: [],
+      },
+      concurrency: [],
+      hourly_7d: [],
+      timeline: [],
+      by_queue: [],
+      retries: [],
+      slow: {
+        waiting: [{ id: "W-1", wait: null }, { id: "W-2", wait: 35 }],
+        open: [{ id: "W-3", kind: "gate", age: 12 }],
+      },
+    });
+    assert.deepEqual(readDashboard(db).slow.map((row) => ({ ...row })), [
+      { code: "W-2", kind: "waiting", age: 35 },
+      { code: "W-3", kind: "gate", age: 12 },
+      { code: "W-1", kind: "waiting", age: null },
+    ]);
+  } finally {
+    db.close();
+  }
+});
 test("queue dependencies and directory collisions", () => {
   const l = read().tickets;
   assert.equal(state(l[8], l), "ready");
@@ -120,6 +169,33 @@ test(
     try {
       const [message] = await once(child.stdout, "data");
       const origin = message.toString().trim().split(" ").at(-1);
+      const aliases = Array.from({ length: 40 }, (_, i) => `p${i}: projects { key name }`);
+      const query = `{ ${aliases.join(" ")} }`;
+      const compressed = await fetch(origin + "/api/graphql", {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json", "Accept-Encoding": "gzip" },
+        body: JSON.stringify({ query }),
+      });
+      assert.equal(compressed.headers.get("Content-Encoding"), "gzip");
+      assert.equal(Object.keys((await compressed.json()).data).length, aliases.length);
+      for (const encoding of ["gzip", "identity"]) {
+        const deferred = await fetch(origin + "/api/graphql", {
+          method: "POST",
+          headers: { Origin: origin, "Content-Type": "application/json", "Accept-Encoding": encoding },
+          body: JSON.stringify({
+            query:
+              'query{project(key:"LOCAL"){id name ...Late @defer(label:"late")}} fragment Late on Project{id ledger{code}}',
+          }),
+        });
+        const [initial, ...later] = (await deferred.text()).trim().split("\n").map((x) => JSON.parse(x));
+        assert.deepEqual(Object.keys(initial.data.project), ["id", "name"]);
+        assert.deepEqual(initial.pending, [{ id: "0", path: ["project"], label: "late" }]);
+        assert.equal(initial.hasNext, true);
+        const parts = later.flatMap(({ incremental = [] }) => incremental);
+        assert.equal(parts.length, 1);
+        assert.deepEqual(Object.keys(parts[0].data), ["ledger"]);
+        assert.equal(later.at(-1).hasNext, false);
+      }
       const res = await fetch(origin + "/api/events", { signal: abort.signal });
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let raw = "";
@@ -328,6 +404,128 @@ test("GraphQL discovers registered project keys and rejects unknown projects", a
   );
   const result = graph.request({ query: '{ project(key:"unknown") { id } }' });
   assert.ok(result.errors?.length);
+});
+
+test("Roche kanban preserves merge order and the daemon gate phase", async () => {
+  const { api } = await import("./graphql.js");
+  const dir = mkdtempSync(resolve(".loafer-merge-view-"));
+  try {
+    const path = resolve(dir, "snapshot.db");
+    const db = new DatabaseSync(path);
+    db.exec(`
+      CREATE TABLE snapshot(at INTEGER);
+      INSERT INTO snapshot VALUES (1);
+      CREATE TABLE queues(name TEXT,label TEXT);
+      INSERT INTO queues VALUES ('web','웹');
+      CREATE TABLE items(id INTEGER,code TEXT,queue TEXT,title TEXT,stage TEXT,brief TEXT);
+      INSERT INTO items VALUES (1,'W-1','web','active','merging','full detail'), (2,'W-2','web','queued','merging',NULL);
+      INSERT INTO items VALUES (3,'W-3','web','completed','done',NULL), (4,'W-4','web','canceled','canceled',NULL);
+      CREATE TABLE paths(ticket INTEGER,path TEXT);
+      INSERT INTO paths VALUES (1,'src/a.ts'), (1,'src/b.ts');
+      CREATE TABLE edges(ticket INTEGER,target INTEGER,kind TEXT);
+      CREATE TABLE merge_positions(ticket INTEGER,position INTEGER,state TEXT,slot INTEGER);
+      INSERT INTO merge_positions VALUES (1,1,'gated',NULL), (2,2,NULL,NULL);
+    `);
+    db.close();
+    const graph = api(() => "{}", [{ key: "ROCHE", name: "Roche", database: path }]);
+    const { data, errors } = graph.request({
+      query: '{ project(key:"ROCHE") { tickets { code ... on ImportedTicket { mergePosition { position state slot } } } } }',
+    });
+    assert.equal(errors, undefined);
+    assert.deepEqual(JSON.parse(JSON.stringify(data.project.tickets)), [
+      { code: "W-1", mergePosition: { position: 1, state: "gated", slot: null } },
+      { code: "W-2", mergePosition: { position: 2, state: null, slot: null } },
+      { code: "W-3", mergePosition: null },
+      { code: "W-4", mergePosition: null },
+    ]);
+    const previews = graph.request({
+      query: '{ project(key:"ROCHE") { tickets { ... on ImportedTicket { briefPreview pathSummary { first count } } } } }',
+    });
+    assert.equal(previews.errors, undefined);
+    assert.deepEqual(JSON.parse(JSON.stringify(previews.data.project.tickets[0])), {
+      briefPreview: "full detail",
+      pathSummary: { first: "src/a.ts", count: 2 },
+    });
+    const detail = graph.request({
+      query: '{ node(id:"ROCHE:W-1") { ... on ImportedTicket { brief paths } } }',
+    });
+    assert.equal(detail.errors, undefined);
+    assert.deepEqual(JSON.parse(JSON.stringify(detail.data.node)), {
+      brief: "full detail",
+      paths: ["src/a.ts", "src/b.ts"],
+    });
+    const query = 'query($after:String){project(key:"ROCHE"){boardTickets{code} ticketHistory(first:1,after:$after){totalCount edges{node{code}} pageInfo{hasNextPage endCursor}}}}';
+    const first = graph.request({ query });
+    assert.equal(first.errors, undefined);
+    assert.deepEqual(first.data.project.boardTickets.map((t) => t.code), ["W-1", "W-2"]);
+    const history = first.data.project.ticketHistory;
+    assert.equal(history.totalCount, 2);
+    assert.equal(history.edges[0].node.code, "W-4");
+    assert.equal(history.pageInfo.hasNextPage, true);
+    const second = graph.request({ query, variables: { after: history.pageInfo.endCursor } });
+    assert.equal(second.errors, undefined);
+    assert.equal(second.data.project.ticketHistory.edges[0].node.code, "W-3");
+    assert.equal(second.data.project.ticketHistory.pageInfo.hasNextPage, false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("imported history pages resolve links across pages and stay readable during an import", async () => {
+  const { api } = await import("./graphql.js");
+  const { openSnapshotWriter } = await import("./importedProject.js");
+  const dir = mkdtempSync(resolve(".loafer-history-"));
+  let writer;
+  try {
+    const path = resolve(dir, "snapshot.db");
+    writer = openSnapshotWriter(path);
+    assert.equal(writer.prepare("PRAGMA journal_mode").get().journal_mode, "wal");
+    writer.exec(`
+      CREATE TABLE queues(name TEXT,label TEXT);
+      INSERT INTO queues VALUES ('web','웹');
+      CREATE TABLE items(id INTEGER PRIMARY KEY,code TEXT,queue TEXT,title TEXT,stage TEXT,brief TEXT);
+      INSERT INTO items VALUES (1,'W-1','web','old','done',NULL),(2,'W-2','web','active','queued',NULL),(3,'W-3','web','new','done',NULL);
+      CREATE TABLE paths(ticket INTEGER,path TEXT);
+      INSERT INTO paths VALUES (3,'z.ts'),(3,'a.ts'),(1,'old.ts');
+      CREATE TABLE edges(ticket INTEGER,target INTEGER,kind TEXT);
+      INSERT INTO edges VALUES (3,1,'dependency'),(3,2,'file'),(1,3,'file');
+    `);
+    const graph = api(() => "{}", [{ key: "ROCHE", name: "Roche", database: path }]);
+    const page = (after) =>
+      graph.request({
+        query:
+          'query($after:String){project(key:"ROCHE"){ticketHistory(first:1,after:$after){totalCount edges{cursor node{code paths dependencies{code ... on ImportedTicket{paths}} fileDependencies{code}}} pageInfo{hasPreviousPage hasNextPage endCursor}}}}',
+        variables: { after },
+      });
+    const read = (after) => {
+      const { data, errors } = page(after);
+      assert.equal(errors, undefined);
+      return JSON.parse(JSON.stringify(data.project.ticketHistory));
+    };
+    const first = read();
+    assert.equal(first.totalCount, 2);
+    assert.deepEqual(first.edges[0].node, {
+      code: "W-3",
+      paths: ["z.ts", "a.ts"],
+      dependencies: [{ code: "W-1", paths: ["old.ts"] }],
+      fileDependencies: [{ code: "W-2" }],
+    });
+    const last = read(first.pageInfo.endCursor);
+    assert.equal(last.edges[0].node.code, "W-1");
+    assert.deepEqual(last.edges[0].node.fileDependencies, [{ code: "W-3" }]);
+    assert.equal(last.pageInfo.hasPreviousPage, true);
+    assert.equal(last.pageInfo.hasNextPage, false);
+    assert.ok(page(Buffer.from("nope").toString("base64url")).errors?.length);
+    assert.equal(graph.request({ query: '{node(id:"ROCHE:W-9"){id}}' }).data.node, null);
+
+    writer.exec("PRAGMA cache_size=1;BEGIN EXCLUSIVE;DELETE FROM edges;DELETE FROM items");
+    assert.deepEqual(read(), first);
+    writer.exec("COMMIT");
+    assert.equal(read().totalCount, 0);
+  } finally {
+    writer?.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("invalid run, gate, and replacement graphs roll back atomically", () => {

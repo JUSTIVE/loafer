@@ -1,8 +1,8 @@
 import { usePaceLines } from "./PaceLines";
 import { useState } from "react";
-import type { BoardDataQuery$data } from "./__generated__/BoardDataQuery.graphql";
+import type { BoardData_reports$data } from "./__generated__/BoardData_reports.graphql";
 import { duration, StagePanel, Areas, type Steps } from "./Insights";
-type Data = NonNullable<BoardDataQuery$data["project"]["dashboard"]>;
+type Data = NonNullable<BoardData_reports$data["dashboard"]>;
 const clock = (at: number) =>
   new Date(at * 1000).toLocaleString("ko-KR", {
     month: "numeric",

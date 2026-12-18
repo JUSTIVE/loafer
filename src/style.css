@@ -247,6 +247,40 @@ main {
   margin: 16px 0 14px;
   flex-wrap: wrap;
 }
+.dispatch-count {
+  min-height: 32px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  background: light-dark(#f1f2f5, #222936);
+  font-variant-numeric: tabular-nums;
+}
+.merge-group + .merge-group {
+  margin-block-start: 12px;
+}
+.merge-group-title {
+  justify-content: space-between;
+}
+.story-link {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+}
+.roche-report {
+  display: grid;
+  gap: 16px;
+  overflow-x: auto;
+}
+.roche-report table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.roche-report th,
+.roche-report td {
+  padding: 8px;
+  border-bottom: 1px solid light-dark(#e3e4ea, var(--night-edge));
+  text-align: start;
+}
 h1 {
   display: flex;
   align-items: center;
@@ -330,6 +364,44 @@ small span {
   background: light-dark(white, var(--night-card));
   border-color: color-mix(in srgb, light-dark(#b9bbcd, #5f708a) var(--border-opacity), transparent);
   transform: translateY(-1px);
+}
+.card.ticket {
+  background-image: linear-gradient(
+    160deg,
+    hsl(var(--kind-hue) 75% 55% / 10%),
+    transparent 55%
+  );
+}
+.merge-info {
+  --gate: light-dark(#737785, var(--night-muted));
+  display: flex;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gate) 11%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.merge-info[data-gate="gate"] {
+  --gate: light-dark(#335db0, #91b9ef);
+}
+.merge-info[data-gate="gated"],
+.merge-info[data-gate="merge"] {
+  --gate: light-dark(#15805c, #61d8ac);
+}
+.merge-info div {
+  flex: 1 1 auto;
+}
+.merge-info dt {
+  color: light-dark(#737785, var(--night-muted));
+  font-size: 11px;
+}
+.merge-info dd {
+  margin: 1px 0 0;
+  font-weight: 600;
+}
+.merge-info div:first-child dd {
+  color: var(--gate);
 }
 small,
 footer,

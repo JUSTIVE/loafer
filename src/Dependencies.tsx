@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { Ticket } from "./main";
 import { TicketRef } from "./Insights";
-import type { BoardDataQuery$data } from "./__generated__/BoardDataQuery.graphql";
+import type { BoardData_reports$data } from "./__generated__/BoardData_reports.graphql";
 import { labels } from "../model";
 type Row = Ticket & { id: number };
-type Graph = NonNullable<BoardDataQuery$data["project"]["graph"]>;
+type Graph = NonNullable<BoardData_reports$data["graph"]>;
 function localGraph(rows: Row[]): Graph {
   const lookup = new Map(rows.map((t) => [t.id, t]));
   const layers = new Map<number, number>();

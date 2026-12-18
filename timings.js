@@ -36,3 +36,9 @@ export function timings(tickets) {
     return { tool: "로컬", stage, n: values.length, last, median: at(0.5), p90: at(0.9) };
   });
 }
+export function timing(row) {
+  if (row.phase === "GATE" && row.host?.trim()) return { ...row, __typename: "GateTiming" };
+  if (row.phase === "MERGE" && row.host == null) return { ...row, __typename: "MergeTiming" };
+  if (row.phase == null && row.host == null) return { ...row, __typename: "GeneralTiming" };
+  throw Error("단계와 실행 위치가 일치하지 않습니다");
+}

@@ -14,7 +14,9 @@ import query, {
   type BoardDataQuery,
   type BoardDataQuery$data,
 } from "./__generated__/BoardDataQuery.graphql";
-import subscription from "./__generated__/BoardDataSubscription.graphql";
+import subscription, {
+  type BoardDataSubscription,
+} from "./__generated__/BoardDataSubscription.graphql";
 import task, {
   type BoardDataTaskMutation,
   type TaskChange,
@@ -25,26 +27,30 @@ import decision, {
 import menu, { type BoardDataMenuMutation } from "./__generated__/BoardDataMenuMutation.graphql";
 import pause, { type BoardDataPauseMutation } from "./__generated__/BoardDataPauseMutation.graphql";
 import limit, { type BoardDataLimitMutation } from "./__generated__/BoardDataLimitMutation.graphql";
+import importedDetails, { type BoardDataTicketDetailQuery } from "./__generated__/BoardDataTicketDetailQuery.graphql";
+import historyPage, { type BoardDataHistoryPageQuery } from "./__generated__/BoardDataHistoryPageQuery.graphql";
 import type { Ticket } from "./main";
+import { execute } from "./incremental";
 import { project as profile } from "../profiles/roche/project.js";
 export const projectKey =
   new URLSearchParams(location.search).get("project")?.toUpperCase() || "LOCAL";
 export const imported = projectKey !== "LOCAL";
 const adapter = [profile].find((source) => source.key === projectKey);
-export const panel = adapter?.panel;
+export const roche = adapter?.key === "ROCHE";
 export const readOnly = imported || location.hostname.endsWith(".ts.net");
 const network = Network.create(
-  async (op, variables) => {
-    const res = await fetch("/api/graphql", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query: op.text, variables }),
-    });
-    if (!res.ok) throw Error((await res.json()).error || res.statusText);
-    const response = await res.json();
-    if (response.errors?.length) throw Error(response.errors[0].message);
-    return response;
-  },
+  (op, variables) =>
+    Observable.create<GraphQLResponse>((sink) => {
+      const request = new AbortController();
+      void (async () => {
+        for await (const payload of execute(op.text!, variables, request.signal))
+          sink.next(payload);
+        sink.complete();
+      })().catch((error: Error) => {
+        if (!request.signal.aborted) sink.error(error);
+      });
+      return () => request.abort();
+    }),
   (op) =>
     Observable.create<GraphQLResponse>((sink) => {
       const events = new EventSource("/api/graphql?query=" + encodeURIComponent(op.text!));
@@ -56,8 +62,20 @@ const network = Network.create(
       return () => events.close();
     }),
 );
-export const environment = new Environment({ network, store: new Store(new RecordSource()) });
+const environmentConfig = {
+  network,
+  store: new Store(new RecordSource()),
+  deferDeduplicatedFields: true,
+};
+export const environment = new Environment(environmentConfig);
+export function fetchImportedDetails(code: string) {
+  return fetchQuery<BoardDataTicketDetailQuery>(environment, importedDetails, {
+    id: projectKey + ":" + code,
+  });
+}
 type Data = BoardDataQuery$data["project"]["tickets"][number];
+type History = NonNullable<BoardDataQuery$data["project"]["ticketHistory"]>;
+type Archived = History["edges"][number]["node"];
 const opt = <T>(x: T | null | undefined) => x ?? undefined;
 function row(t: Data): Ticket & { id: number } {
   const r: Ticket & { id: number } = {
@@ -85,14 +103,29 @@ function row(t: Data): Ticket & { id: number } {
   };
   if (t.importedPhase) {
     const p = t.importedPhase;
-    const item = { ...r, imported: true, worktree: opt(t.worktree) };
+    const item = {
+      ...r,
+      imported: true,
+      worktree: opt(t.worktree),
+      pathSummary: t.pathSummary,
+      brief: opt(t.briefPreview),
+    };
     switch (p.__typename) {
-      case "ImportedActive":
+      case "ImportedActive": {
+        const merge = t.mergePosition;
+        const mergeState = merge?.state;
+        const gate = mergeState === "gate" || mergeState === "gated" || mergeState === "merge"
+          ? { state: mergeState, slot: opt(merge?.slot) }
+          : undefined;
         return {
           ...item,
           column: p.stage,
           status: p.stage === "ready" || p.stage === "arch" ? "queued" : p.stage,
+          gateOrder: merge?.position,
+          gate,
+          mergeWait: gate && { gate: "검증 중", gated: "검증됨", merge: "병합 중" }[gate.state],
         };
+      }
       case "Blocked":
         return { ...item, status: "blocked", blockedOn: p.reason, wait: p.reason };
       case "Canceled":
@@ -188,11 +221,66 @@ function row(t: Data): Ticket & { id: number } {
       throw Error("지원하지 않는 상태");
   }
 }
+type DispatchStatus = {
+  alive: boolean;
+  paused: boolean;
+  max: number;
+  work: number;
+  triage: number;
+};
 export function useBoard() {
   const [live, connected] = useState(true);
+  const [dispatch, setDispatch] = useState<DispatchStatus | null>(null);
+  const [archive, setArchive] = useState<{ key: string; rows: Archived[]; failed?: true }>();
+  async function pauseDispatch(paused: boolean) {
+    const response = await fetch("/api/roche/dispatch/pause", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused }),
+    });
+    if (!response.ok) throw Error("자동 투입 상태를 변경하지 못했습니다.");
+    setDispatch(await response.json() as DispatchStatus);
+  }
+  async function limitDispatch(max: number) {
+    const response = await fetch("/api/roche/dispatch/limit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ max }),
+    });
+    if (!response.ok) throw Error("워커 수를 변경하지 못했습니다.");
+    setDispatch((status) => status && { ...status, max });
+  }
   const { project, projects } = useLazyLoadQuery<BoardDataQuery>(query, {
     key: projectKey,
   });
+  const history = project.ticketHistory;
+  const cursor = history?.pageInfo.hasNextPage ? history.pageInfo.endCursor : null;
+  const archiveKey = cursor ? cursor + ":" + history?.totalCount : "";
+  useEffect(() => {
+    if (!cursor) return;
+    let disposed = false;
+    async function fill(after: string) {
+      const rows: Archived[] = [];
+      try {
+        let next: string | null | undefined = after;
+        while (next && !disposed) {
+          const page: BoardDataHistoryPageQuery["response"] | undefined = await fetchQuery<BoardDataHistoryPageQuery>(environment, historyPage, {
+            key: projectKey, after: next,
+          }).toPromise();
+          const batch: BoardDataHistoryPageQuery["response"]["project"]["ticketHistory"] =
+            page?.project.ticketHistory;
+          if (!batch) throw Error("티켓 이력 조회 실패");
+          rows.push(...batch.edges.map(({ node }) => node));
+          next = batch.pageInfo.hasNextPage ? batch.pageInfo.endCursor : null;
+        }
+        if (!disposed) setArchive({ key: archiveKey, rows });
+      } catch {
+        if (!disposed) setArchive({ key: archiveKey, rows, failed: true });
+      }
+    }
+    void fill(cursor);
+    return () => { disposed = true; };
+  }, [cursor, archiveKey]);
   useEffect(() => {
     if (imported) {
       if (!adapter) return;
@@ -200,7 +288,13 @@ export function useBoard() {
       let request:
         | ReturnType<ReturnType<typeof fetchQuery<BoardDataQuery>>["subscribe"]>
         | undefined;
-      source.onerror = () => connected(false);
+      source.addEventListener("dispatch", (event: MessageEvent<string>) => {
+        setDispatch(JSON.parse(event.data) as DispatchStatus | null);
+      });
+      source.onerror = () => {
+        connected(false);
+        setDispatch(null);
+      };
       source.onmessage = (e) => {
         const update = JSON.parse(e.data);
         if (update.snapshot) {
@@ -225,18 +319,42 @@ export function useBoard() {
       };
     }
     const online = () => connected(true),
-      offline = () => connected(false);
+      offline = () => {
+        connected(false);
+      };
     window.addEventListener("loafer-live", online);
     window.addEventListener("loafer-offline", offline);
-    const sub = requestSubscription(environment, { subscription, variables: {}, onError: offline });
+    const sub = requestSubscription<BoardDataSubscription>(environment, {
+      subscription,
+      variables: {},
+      onError: offline,
+    });
     return () => {
       sub.dispose();
       window.removeEventListener("loafer-live", online);
       window.removeEventListener("loafer-offline", offline);
     };
   }, []);
-  const b = useMemo(() => ({ ...project, tickets: project.tickets.map(row) }), [project]);
-  return { b, projects, live };
+  const b = useMemo(() => {
+    const byNumber = new Map<number, Data>();
+    if (cursor) for (const t of archive?.rows ?? []) byNumber.set(t.number, t);
+    for (const { node } of project.ticketHistory?.edges ?? []) byNumber.set(node.number, node);
+    for (const t of project.tickets) byNumber.set(t.number, t);
+    return { ...project, tickets: Array.from(byNumber.values(), row) };
+  }, [project, archive, cursor]);
+  const historyLoading = Boolean(cursor && archive?.key !== archiveKey);
+  const historyError = Boolean(cursor && archive?.key === archiveKey && archive.failed);
+  return {
+    b,
+    reportsRef: project,
+    projects,
+    live,
+    dispatch,
+    pauseDispatch,
+    limitDispatch,
+    historyLoading,
+    historyError,
+  };
 }
 function mutate<T extends MutationParameters>(
   mutation: ConcreteRequest,

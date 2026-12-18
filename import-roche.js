@@ -1,7 +1,7 @@
 import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
-import { DatabaseSync } from "node:sqlite";
+import { openSnapshotWriter } from "./importedProject.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -25,17 +25,18 @@ const graph = await fetch("http://127.0.0.1:8765/api/graph").then((r) => {
   if (!r.ok) throw Error("그래프 조회 실패");
   return r.json();
 });
-const db = new DatabaseSync(profile.database);
-db.exec(`PRAGMA foreign_keys=ON;PRAGMA busy_timeout=5000;BEGIN IMMEDIATE;
+const db = openSnapshotWriter(profile.database);
+db.exec(`BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS snapshot(at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS queues(name TEXT PRIMARY KEY,label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY,code TEXT UNIQUE NOT NULL,queue TEXT REFERENCES queues,title TEXT,status TEXT,stage TEXT,priority INTEGER,agent TEXT,brief TEXT,note TEXT,result TEXT,blocked TEXT,canceled TEXT,archNote TEXT,mergeCondition TEXT,decisionRef TEXT,worktree TEXT);
+CREATE TABLE IF NOT EXISTS merge_positions(ticket INTEGER PRIMARY KEY REFERENCES items,position INTEGER NOT NULL,state TEXT,slot INTEGER);
 CREATE TABLE IF NOT EXISTS paths(ticket INTEGER REFERENCES items,path TEXT,PRIMARY KEY(ticket,path));
 CREATE TABLE IF NOT EXISTS edges(ticket INTEGER REFERENCES items,target INTEGER REFERENCES items,kind TEXT,PRIMARY KEY(ticket,target,kind));
 CREATE TABLE IF NOT EXISTS unresolved(ticket INTEGER REFERENCES items,code TEXT,kind TEXT,PRIMARY KEY(ticket,code,kind));
 CREATE TABLE IF NOT EXISTS ticket_keys(code TEXT PRIMARY KEY,number INTEGER UNIQUE NOT NULL);
 INSERT OR IGNORE INTO ticket_keys SELECT code,id FROM items;
-DELETE FROM unresolved;DELETE FROM edges; DELETE FROM paths; DELETE FROM items; DELETE FROM queues; DELETE FROM snapshot;`);
+DELETE FROM unresolved;DELETE FROM edges; DELETE FROM paths; DELETE FROM merge_positions; DELETE FROM items; DELETE FROM queues; DELETE FROM snapshot;`);
 db.exec(
   "CREATE TABLE IF NOT EXISTS timings(tool TEXT,stage TEXT,n INTEGER,last REAL,median REAL,p90 REAL,PRIMARY KEY(tool,stage)); DELETE FROM timings",
 );
@@ -147,6 +148,7 @@ const missing = new Set();
 const unresolved = db.prepare("INSERT OR IGNORE INTO unresolved VALUES(?,?,?)");
 const expectedEdges = new Set();
 const insert = db.prepare("INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+const insertMerge = db.prepare("INSERT INTO merge_positions VALUES(?,?,?,?)");
 for (const q of queues) {
   db.prepare("INSERT INTO queues VALUES(?,?)").run(q.name, q.label);
   for (const t of q.items) {
@@ -172,6 +174,8 @@ for (const q of queues) {
         t.worktree,
       ].map(text),
     );
+    if (c?.col === "merging" && Number.isInteger(c.merge_rank))
+      insertMerge.run(ids.get(t.id), c.merge_rank, c.gate_state ?? null, c.gate_slot ?? null);
   }
 }
 const path = db.prepare("INSERT OR IGNORE INTO paths VALUES(?,?)");

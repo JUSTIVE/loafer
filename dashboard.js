@@ -48,9 +48,9 @@ export function saveDashboard(db, m) {
   for (const x of f.top_stages) failure.run("stage", x.tool + " · " + x.stage, x.n);
   for (const x of m.retries)
     db.prepare("INSERT INTO retry_stats VALUES(?,?,?,?)").run(x.id, x.gate, x.gate_fail, x.merge);
-  for (const [kind, rows] of Object.entries(m.slow))
-    for (const x of rows)
-      db.prepare("INSERT INTO slow_items VALUES(?,?,?)").run(x.id, x.kind || kind, x.age);
+  const slow = db.prepare("INSERT INTO slow_items VALUES(?,?,?)");
+  for (const x of m.slow.waiting) slow.run(x.id, "waiting", x.wait);
+  for (const x of m.slow.open) slow.run(x.id, x.kind, x.age);
 }
 export function readDashboard(db) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name='dashboard'").get()) return null;

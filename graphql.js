@@ -1,11 +1,38 @@
-import { readGraph } from "./dependencyGraph.js";
-import { readDashboard } from "./dashboard.js";
-import { buildSchema, graphqlSync, parse, validate, executeSync, getOperationAST } from "graphql";
+import { importedProject, openSnapshots } from "./importedProject.js";
+import {
+  buildSchema,
+  executeSync,
+  experimentalExecuteIncrementally,
+  getOperationAST,
+  GraphQLError,
+  GraphQLSchema,
+  parse,
+  validate,
+} from "graphql";
 import { readFileSync, existsSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { save } from "./store.js";
 import { setWorkerLimit, pause } from "./services.js";
-const schema = buildSchema(readFileSync(new URL("./schema.graphql", import.meta.url), "utf8"));
+const deferSchema = buildSchema(readFileSync(new URL("./schema.graphql", import.meta.url), "utf8"));
+// graphql 17's plain execute() refuses any schema that declares @defer.
+const schema = new GraphQLSchema({
+  ...deferSchema.toConfig(),
+  directives: deferSchema.getDirectives().filter(({ name }) => name !== "defer"),
+});
+function parseQuery(query) {
+  try {
+    return { document: parse(query, { maxTokens: 2500 }), errors: [] };
+  } catch (error) {
+    if (error instanceof GraphQLError) return { errors: [error] };
+    throw error;
+  }
+}
+async function* closeAfter(results, snapshots) {
+  try {
+    yield* results;
+  } finally {
+    snapshots.close();
+  }
+}
 const uid = (id) => "U-" + String(id).padStart(4, "0");
 const numbers = (s) => (s?.match(/U-\d+/g) || []).map((x) => Number(x.slice(2)));
 function phase(t) {
@@ -63,12 +90,6 @@ function phase(t) {
       throw Error("알 수 없는 작업 상태");
   }
 }
-function timing(row) {
-  if (row.phase === "GATE" && row.host?.trim()) return { ...row, __typename: "GateTiming" };
-  if (row.phase === "MERGE" && row.host == null) return { ...row, __typename: "MergeTiming" };
-  if (row.phase == null && row.host == null) return { ...row, __typename: "GeneralTiming" };
-  throw Error("단계와 실행 위치가 일치하지 않습니다");
-}
 function relate(project, tickets) {
   const byId = new Map(tickets.map((t) => [t.number, t]));
   for (const t of tickets) {
@@ -78,9 +99,9 @@ function relate(project, tickets) {
     t.references = () => lookup(numbers(t.decisionRef));
     t.replaces = () => lookup(numbers(t.supersedes));
   }
-  return { ledger: [], ...project, __typename: "Project", tickets };
+  return { ledger: [], boardTickets: tickets, ...project, __typename: "Project", tickets };
 }
-import { timings } from "./timings.js";
+import { timing, timings } from "./timings.js";
 function local(b) {
   const tickets = b.tickets.map((t) => {
     const base = {
@@ -116,82 +137,6 @@ function local(b) {
     },
     tickets,
   );
-}
-function importedPhase(t) {
-  switch (t.stage) {
-    case "done":
-      return { __typename: "Completed", result: t.result };
-    case "blocked":
-      return { __typename: "Blocked", reason: t.blocked };
-    case "canceled":
-      return { __typename: "Canceled", reason: t.canceled };
-    default:
-      return { __typename: "ImportedActive", stage: t.stage };
-  }
-}
-function importedProject({ key, name, database: external }) {
-  if (!existsSync(external)) throw Error("프로젝트 스냅샷 없음");
-  const db = new DatabaseSync(external, { readOnly: true });
-  try {
-    db.exec("BEGIN");
-    const ledger = new Map();
-    let spec;
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name='directives'").get()) {
-      for (const e of db
-        .prepare("SELECT * FROM directives ORDER BY CAST(substr(code,3) AS INTEGER)")
-        .iterate())
-        ledger.set(e.code, {
-          ...e,
-          compressed: !!e.compressed,
-          scopes: [],
-          refs: [],
-          supersedes: [],
-        });
-      for (const r of db.prepare("SELECT * FROM directive_links").iterate())
-        ledger.get(r.code)[r.kind].push(r.value);
-      spec = db.prepare("SELECT markdown FROM specification").get()?.markdown;
-    }
-    const { at } = db.prepare("SELECT at FROM snapshot").get();
-    const tickets = db
-      .prepare(
-        "SELECT items.*,queues.label AS area FROM items JOIN queues ON queues.name=items.queue ORDER BY items.id",
-      )
-      .all()
-      .map((t) => ({
-        ...t,
-        id: key + ":" + t.code,
-        number: t.id,
-        __typename: "ImportedTicket",
-        importedPhase: importedPhase(t),
-        paths: [],
-        deps: [],
-        fileDeps: [],
-      }));
-    const map = new Map(tickets.map((t) => [t.number, t]));
-    for (const r of db.prepare("SELECT * FROM paths").iterate())
-      map.get(r.ticket).paths.push(r.path);
-    for (const r of db.prepare("SELECT * FROM edges").iterate())
-      map.get(r.ticket)[r.kind === "file" ? "fileDeps" : "deps"].push(r.target);
-    return relate(
-      {
-        id: key,
-        name,
-        rev: 0,
-        importedAt: at,
-        ledger: [...ledger.values()],
-        dashboard: readDashboard(db),
-        graph: readGraph(db),
-        spec,
-        timings: db.prepare("SELECT 1 FROM sqlite_master WHERE name='timings'").get()
-          ? db.prepare("SELECT * FROM timings ORDER BY rowid").all().map(timing)
-          : [],
-        menus: [],
-      },
-      tickets,
-    );
-  } finally {
-    db.close();
-  }
 }
 function write(rev, input, kind) {
   const { id: key, dependencies: deps, action, change, ...data } = input;
@@ -229,22 +174,23 @@ function write(rev, input, kind) {
 export function api(snapshot, profiles = []) {
   const sources = new Map(profiles.map((source) => [source.key, source]));
   const current = () => local(JSON.parse(snapshot()));
-  const resolveProject = (key) => {
+  const resolveProject = (key, snapshots) => {
     if (key === "LOCAL") return current();
     const source = sources.get(key);
     if (!source) throw Error("등록되지 않은 프로젝트입니다");
-    return importedProject(source);
+    return importedProject(source, snapshots);
   };
   const rootValue = {
     projects: () => [
       { key: "LOCAL", name: JSON.parse(snapshot()).name },
       ...Array.from(sources.values()).filter((source) => existsSync(source.database)),
     ],
-    project: ({ key }) => resolveProject(key),
-    node: ({ id }) => {
-      const key = id.split(":")[0];
+    project: ({ key }, snapshots) => resolveProject(key, snapshots),
+    node: ({ id }, snapshots) => {
+      const [key, code] = id.split(":");
       if (!["LOCAL", "menu"].includes(key) && !sources.has(key)) return null;
-      const project = resolveProject(key === "menu" ? "LOCAL" : key);
+      const project = resolveProject(key === "menu" ? "LOCAL" : key, snapshots);
+      if (sources.has(key)) return code === undefined ? project : project.ticket(code);
       return [project, ...project.menus, ...project.tickets].find((x) => x.id === id);
     },
     saveTask: ({ rev, input }) => {
@@ -270,18 +216,28 @@ export function api(snapshot, profiles = []) {
   };
   return {
     request: ({ query, variables, operationName }, readOnly = false) => {
-      if (
-        readOnly &&
-        getOperationAST(parse(query, { maxTokens: 2500 }), operationName)?.operation !== "query"
-      )
+      const { document, errors } = parseQuery(query);
+      if (readOnly && (!document || getOperationAST(document, operationName)?.operation !== "query"))
         throw Error("읽기 전용");
-      return graphqlSync({
-        schema,
-        rootValue,
-        source: query,
-        variableValues: variables,
-        operationName,
-      });
+      if (document) errors.push(...validate(deferSchema, document));
+      if (errors.length) return { errors };
+      const snapshots = openSnapshots();
+      let streaming = false;
+      try {
+        const result = experimentalExecuteIncrementally({
+          schema: deferSchema,
+          document,
+          rootValue,
+          contextValue: snapshots,
+          variableValues: variables,
+          operationName,
+        });
+        if (!("initialResult" in result)) return result;
+        streaming = true;
+        return { ...result, subsequentResults: closeAfter(result.subsequentResults, snapshots) };
+      } finally {
+        if (!streaming) snapshots.close();
+      }
     },
     stream: (query) => {
       const document = parse(query, { maxTokens: 2500 });

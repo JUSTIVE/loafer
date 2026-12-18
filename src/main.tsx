@@ -1,7 +1,12 @@
 import { Dependencies } from "./Dependencies";
 import { MergeDashboard } from "./MergeDashboard";
-import { Areas, StagePanel, TicketCode, TicketRef, statusIcons } from "./Insights";
-import { RelayEnvironmentProvider } from "react-relay";
+import { RocheReport, reportLabels, type ReportKind } from "./RocheReport";
+import { Areas, StagePanel, TicketCode, TicketRef, statusIcons, ticketHue } from "./Insights";
+import { RelayEnvironmentProvider, useFragment } from "react-relay";
+import reportsFragment, {
+  type BoardData_reports$data,
+  type BoardData_reports$key,
+} from "./__generated__/BoardData_reports.graphql";
 import {
   useBoard,
   saveTicket,
@@ -10,7 +15,7 @@ import {
   imported,
   readOnly,
   projectKey,
-  panel,
+  roche,
 } from "./relay";
 import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
@@ -51,6 +56,7 @@ const styles = stylex.create({
 export type Ticket = {
   code?: string;
   writePaths?: readonly string[];
+  pathSummary?: { first: string | null | undefined; count: number };
   imported?: boolean;
   refCodes?: readonly string[];
   fileDeps?: number[];
@@ -126,8 +132,49 @@ function showScrollbar({ target }: React.UIEvent<HTMLDivElement>) {
   );
 }
 
+function DeferredReports({
+  project,
+  onLoad,
+  onError,
+}: {
+  project: BoardData_reports$key;
+  onLoad: (reports: BoardData_reports$data) => void;
+  onError: (failed: boolean) => void;
+}) {
+  const data: Partial<BoardData_reports$data> = useFragment(reportsFragment, project);
+  const loaded = isLoaded(data) ? data : undefined;
+  React.useEffect(() => {
+    if (loaded) onLoad(loaded);
+    onError(!loaded);
+  }, [loaded, onLoad, onError]);
+  return null;
+}
+function isLoaded(data: Partial<BoardData_reports$data>): data is BoardData_reports$data {
+  return data.ledger !== undefined && data.timings !== undefined;
+}
+
 function App() {
-  const { b, live, projects } = useBoard();
+  const {
+    b,
+    reportsRef,
+    live,
+    projects,
+    dispatch,
+    pauseDispatch,
+    limitDispatch,
+    historyLoading,
+    historyError,
+  } = useBoard();
+  const [reports, setReports] = useState<BoardData_reports$data>();
+  const [reportsError, setReportsError] = useState(false);
+  const ledger = reports?.ledger;
+  const reportsPending = !reports && (
+    <p role={reportsError ? "alert" : "status"}>
+      {reportsError ? "이 화면의 데이터를 불러오지 못했습니다." : "불러오는 중…"}
+    </p>
+  );
+  const [dispatchBusy, setDispatchBusy] = useState(false);
+  const [report, showReport] = useState<ReportKind>();
   const [detail, inspect] = useState<number>();
   const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
@@ -154,6 +201,17 @@ function App() {
     [edit, open] = useState<Ticket | null>(null),
     [err, error] = useState("");
   const [palette, setPalette] = useState(false);
+  async function changeDispatch(change: () => Promise<void>) {
+    setDispatchBusy(true);
+    error("");
+    try {
+      await change();
+    } catch (e) {
+      error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDispatchBusy(false);
+    }
+  }
   React.useLayoutEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (
@@ -173,6 +231,7 @@ function App() {
   function navigate(index: number) {
     expand(false);
     focusDecision(undefined);
+    showReport(undefined);
 
     hide([]);
     view(index);
@@ -193,7 +252,7 @@ function App() {
   const all = React.useMemo(
     () => [
       ...l,
-      ...b.ledger.map((d): Ticket & { id: number } => ({
+      ...(ledger ?? []).map((d): Ticket & { id: number } => ({
         id: -Number(d.code.slice(2)),
         code: d.code,
         imported: true,
@@ -212,7 +271,7 @@ function App() {
         deps: [],
       })),
     ],
-    [l, b.ledger],
+    [l, ledger],
   );
   const byId = new Map(all.map((t) => [t.id, t]));
   const dependents = new Map<number, typeof l>();
@@ -338,7 +397,8 @@ function App() {
       : 0;
     const preview = t.result || t.brief || t.note || t.quote;
     const files = t.writePaths || t.paths.split(", ").filter(Boolean);
-    const path = files[0] || "";
+    const path = t.pathSummary?.first || files[0] || "";
+    const pathCount = t.pathSummary?.count ?? files.length;
     const slash = path.lastIndexOf("/", path.length - 2);
     const split =
       slash > 0
@@ -353,6 +413,7 @@ function App() {
       <button
         className="card ticket"
         key={t.id}
+        style={{ "--kind-hue": ticketHue(t.code) } as React.CSSProperties}
         draggable={!readOnly && !t.managed}
         onDragStart={(e) => e.dataTransfer.setData("text/plain", String(t.id))}
         onClick={() => show(t)}
@@ -369,6 +430,36 @@ function App() {
         </small>
         <b>{t.title}</b>
         {preview && <div className="excerpt">{preview}</div>}
+        {s === "merging" && (
+          <dl className="merge-info" data-gate={t.gate?.state ?? "wait"}>
+            <div>
+              <dt>상태</dt>
+              <dd>{t.mergeWait || "순서 대기"}</dd>
+            </div>
+            <div>
+              <dt>순서</dt>
+              <dd>
+                {t.gateOrder ??
+                  (t.managed ? merging : l.filter((x) => x.status === "merging")).findIndex(
+                    (x) => x.id === t.id,
+                  ) + 1}
+                번째
+              </dd>
+            </div>
+            {t.gate?.slot && (
+              <div>
+                <dt>슬롯</dt>
+                <dd>{t.gate.slot}</dd>
+              </div>
+            )}
+            {since && (
+              <div>
+                <dt>경과</dt>
+                <dd>{elapsed < 1 ? "1분 미만" : elapsed + "분"}</dd>
+              </div>
+            )}
+          </dl>
+        )}
         <div className="ticket-meta">
           {t.kind === "결정" && (
             <small>
@@ -397,30 +488,20 @@ function App() {
               {t.mergeCommit.slice(0, 8)}
             </small>
           )}
-          {s === "merging" && (
-            <small>
-              {t.gate?.slot && "슬롯 " + t.gate.slot + " · "}
-              {t.mergeWait || "순서 대기"} ·{" "}
-              {(t.managed ? merging : l.filter((x) => x.status === "merging")).findIndex(
-                (x) => x.id === t.id,
-              ) + 1}
-              번째
-            </small>
-          )}
-          {since && (
+          {since && s !== "merging" && (
             <small>
               <Clock3 />
               {elapsed < 1 ? "1분 미만" : elapsed + "분"}
               {t.mergedAt ? " 소요" : " 경과"}
             </small>
           )}
-          {t.paths && (
+          {path && (
             <small
               className="path-row"
-              title={`잠금 범위 ${files.length}개 · ${t.paths}`}
+              title={`잠금 범위 ${pathCount}개 · ${t.paths || path}`}
               style={
                 {
-                  "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, files.length)))}%`,
+                  "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, pathCount)))}%`,
                 } as React.CSSProperties
               }
             >
@@ -429,7 +510,7 @@ function App() {
                 <bdi>{path.slice(0, split)}</bdi>
                 <bdi>{path.slice(split)}</bdi>
               </em>
-              {more(files.length)}
+              {more(pathCount)}
             </small>
           )}
         </div>
@@ -510,13 +591,17 @@ function App() {
         >
           {s === "merging"
             ? [true, false].map((pinned) => {
-                const subset = shown.filter((t) => (t.gate ? pinned : !pinned));
-                return subset.length ? (
-                  <div key={String(pinned)}>
-                    <small className="hint">
-                      {pinned ? "검증 진행 · 통과" : "순서 대기"} {subset.length}
+                const belongs = (t: Ticket) => Boolean(t.gate) === pinned;
+                const subset = shown.filter(belongs);
+                const count = rows.filter(belongs).length;
+                return count || roche ? (
+                  <div className="merge-group" key={String(pinned)}>
+                    <small className="hint merge-group-title">
+                      <span>{pinned ? "비선점 진행 · 검증됨" : "순서 대기"}</span>
+                      <span>{count}</span>
                     </small>
                     {subset.map(card)}
+                    {!count && <div className="empty">티켓 없음</div>}
                   </div>
                 ) : null;
               })
@@ -526,7 +611,7 @@ function App() {
               {rows.length - shown.length}건 더 보기
             </button>
           )}
-          {!rows.length && <div className="empty">티켓 없음</div>}
+          {!rows.length && !(s === "merging" && roche) && <div className="empty">티켓 없음</div>}
         </div>
       </section>
     );
@@ -590,6 +675,9 @@ function App() {
   }
   return (
     <>
+      <React.Suspense fallback={null}>
+        <DeferredReports project={reportsRef} onLoad={setReports} onError={setReportsError} />
+      </React.Suspense>
       <header className={expanded ? "expanded" : ""}>
         <div className="brand">
           <img src="/assets/loafer.svg" width="30" height="30" alt="" />
@@ -638,8 +726,8 @@ function App() {
             return (
               <button
                 key={i}
-                aria-current={v === i ? "page" : undefined}
-                className={v === i ? "active" : ""}
+                aria-current={!report && v === i ? "page" : undefined}
+                className={!report && v === i ? "active" : ""}
                 onClick={() => navigate(i)}
               >
                 <Icon />
@@ -647,6 +735,30 @@ function App() {
               </button>
             );
           })}
+          {roche && (
+            <>
+              {(["progress", "pyexit"] as const).map((kind) => (
+                <button
+                  key={kind}
+                  aria-current={report === kind ? "page" : undefined}
+                  className={report === kind ? "active" : ""}
+                  onClick={() => { showReport(kind); expand(false); }}
+                >
+                  <Layers /> {reportLabels[kind]}
+                </button>
+              ))}
+              <a
+                className="story-link"
+                href={location.hostname.endsWith(".ts.net")
+                  ? `https://${location.hostname}:10000/`
+                  : "http://127.0.0.1:6006/"}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Layers /> 스토리북 ↗
+              </a>
+            </>
+          )}
           {!readOnly && (
             <button
               aria-label="메뉴 추가"
@@ -744,9 +856,56 @@ function App() {
       <main>
         <div className="toolbar">
           <h1>
-            {menus[v]} <small>{v === 1 && imported ? b.ledger.length : list.length}</small>
+            {report ? reportLabels[report] : menus[v]}
+            {!report && <small>{v === 1 && imported ? (ledger?.length ?? "…") : list.length}</small>}
           </h1>
-          {v !== 1 && (
+          {roche && (
+            <small className="dispatch-count">
+              <Bot aria-hidden="true" />
+              {dispatch ? (
+                <>
+                  <strong>워커 {dispatch.work + dispatch.triage}/{dispatch.max}</strong>
+                  <span>
+                    {dispatch.alive
+                      ? `작업 ${dispatch.work} · 분류 ${dispatch.triage}`
+                      : "데몬 오프라인"}
+                    {dispatch.alive && dispatch.paused && " · 일시정지"}
+                  </span>
+                </>
+              ) : (
+                "워커 현황 확인 중"
+              )}
+            </small>
+          )}
+          {roche && dispatch?.alive && (
+            <>
+              <div className="worker-limit">
+                <button
+                  aria-label="워커 수 줄이기"
+                  disabled={dispatchBusy || dispatch.max <= 1}
+                  onClick={() => changeDispatch(() => limitDispatch(dispatch.max - 1))}
+                >
+                  −
+                </button>
+                <span>한도 {dispatch.max}</span>
+                <button
+                  aria-label="워커 수 늘리기"
+                  disabled={dispatchBusy || dispatch.max >= 64}
+                  onClick={() => changeDispatch(() => limitDispatch(dispatch.max + 1))}
+                >
+                  +
+                </button>
+              </div>
+              <button
+                className="dispatch"
+                disabled={dispatchBusy}
+                onClick={() => changeDispatch(() => pauseDispatch(!dispatch.paused))}
+              >
+                {dispatch.paused ? "자동 투입 재개" : "자동 투입 일시정지"}
+              </button>
+            </>
+          )}
+          {!report && v !== 1 && (
             <>
               <div className="search">
                 <Search />
@@ -756,24 +915,7 @@ function App() {
           )}
           {readOnly ? (
             <small>
-              {panel && (
-                <a
-                  className="project-controls"
-                  href={
-                    new URL(
-                      panel.path,
-                      location.protocol +
-                        "//" +
-                        location.hostname +
-                        ":" +
-                        (location.hostname.endsWith(".ts.net") ? panel.tailnet : panel.local),
-                    ).href
-                  }
-                >
-                  {b.name} 운영 패널 ↗
-                </a>
-              )}{" "}
-              읽기 전용 {b.importedAt && new Date(b.importedAt).toLocaleString("ko-KR")}
+              {roche ? "큐 갱신" : "읽기 전용"} {b.importedAt && new Date(b.importedAt).toLocaleString("ko-KR")}
             </small>
           ) : (
             <button className="primary" onClick={() => add()}>
@@ -783,7 +925,15 @@ function App() {
           )}
         </div>
         {!live && <p role="alert">로컬 서버 재연결 중 · 마지막 수신 상태입니다.</p>}
+        {historyLoading && <small role="status">완료·취소 이력 불러오는 중…</small>}
+        {historyError && <p role="alert">완료·취소 이력을 모두 불러오지 못했습니다.</p>}
         {!edit && err && <p role="alert">{err}</p>}
+        {report ? (
+          <RocheReport key={report} kind={report} open={(code) => {
+            const ticket = l.find((row) => row.code === code);
+            if (ticket) show(ticket);
+          }} />
+        ) : <>
         {v === 0 && (
           <>
             <div className="progress-line">
@@ -813,10 +963,11 @@ function App() {
                 </button>
               ))}
             </div>
-            {b.dashboard && (
+            {reportsPending}
+            {reports?.dashboard && (
               <MergeDashboard
-                data={b.dashboard}
-                steps={b.timings}
+                data={reports.dashboard}
+                steps={reports.timings}
                 areas={list.map((t) => t.area)}
                 open={(code) => {
                   const ticket = l.find((t) => t.code === code);
@@ -824,9 +975,9 @@ function App() {
                 }}
               />
             )}
-            {!b.dashboard && (
+            {reports && !reports.dashboard && (
               <div className="merge-charts">
-                <StagePanel steps={b.timings} />
+                <StagePanel steps={reports.timings} />
                 <Areas areas={list.map((t) => t.area)} />
               </div>
             )}
@@ -939,10 +1090,11 @@ function App() {
             <div className="grid">{group("ready").map(card)}</div>
           </>
         )}
-        {v === 1 && (
-          <Decisions spec={b.spec ?? undefined} tickets={all} show={show} initial={focus} />
+        {(v === 1 || v === 2) && reportsPending}
+        {v === 1 && reports && (
+          <Decisions spec={reports.spec ?? undefined} tickets={all} show={show} initial={focus} />
         )}
-        {v === 2 && <Dependencies graph={b.graph} rows={l} visible={list} show={show} />}
+        {v === 2 && reports && <Dependencies graph={reports.graph} rows={l} visible={list} show={show} />}
         {v >= 3 && (
           <div className="line board-controls">
             {queues.map((name) => (
@@ -993,6 +1145,7 @@ function App() {
           </div>
         )}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
+        </>}
       </main>
       {selected && (
         <TicketDetail

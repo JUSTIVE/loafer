@@ -1,3 +1,5 @@
+directive @defer(if: Boolean! = true, label: String) on FRAGMENT_SPREAD | INLINE_FRAGMENT
+
 interface Node { id: ID! }
 interface Ticket implements Node {
  id: ID!
@@ -76,7 +78,10 @@ type ImportedTicket implements Ticket & Node {
  note: String!
  dependencies: [Ticket!]!
  importedPhase: ImportedPhase!
+ mergePosition: ImportedMergePosition
  paths: [String!]!
+ pathSummary: ImportedPathSummary!
+ briefPreview: String
  fileDependencies: [ImportedTicket!]!
  agent: String
  brief: String
@@ -85,9 +90,12 @@ type ImportedTicket implements Ticket & Node {
  decisionRef: String
  worktree: String
 }
+type ImportedPathSummary { first: String count: Int! }
 union ImportedPhase = ImportedActive | Blocked | Completed | Canceled
 enum ImportedActiveStage { queued ready arch running merging }
 type ImportedActive { stage: ImportedActiveStage! }
+enum ImportedMergeState { gate gated merge }
+type ImportedMergePosition { position: Int! state: ImportedMergeState slot: Int }
 type Menu implements Node { id: ID! name: String! area: String! }
 type Service { online: Boolean! paused: Boolean! max: Int! slots: Int autoMerge: Boolean! lastRun: Float error: String base: String unavailable: String }
 type Services { dispatchd: Service! merged: Service! }
@@ -101,13 +109,16 @@ type ExecutionSpan {code:String! attempts:Int! result:String! reason:String gate
 type QueueStats {name:String! day:Int! week:Int! median:Float p90:Float failed:Int! attempts:Int!}
 type FailureStats {kind:String! name:String! n:Int!}
 type RetryStats {code:String! attempts:Int! failed:Int! merges:Int!}
-type SlowItem {code:String! kind:String! age:Float!}
+type SlowItem {code:String! kind:String! age:Float}
 type MergeDashboard {at:Float! goal:Int! hour:Int! day:Int! waitMedian:Float waitP90:Float gateAttempts:Int! gateFailed:Int! mergeAttempts:Int! mergeFailed:Int! hours:[ThroughputHour!]! timeline:[ExecutionSpan!]! queues:[QueueStats!]! failures:[FailureStats!]! retries:[RetryStats!]! slow:[SlowItem!]!}
 enum LinkKind { DEPENDENCY FILE }
 type DependencyNode {code:String! layer:Int! ready:Boolean! frontier:Int ghost:String reasons:[String!]!}
 type DependencyLink {source:String! target:String! kind:LinkKind!}
 type DependencyGraph { nodes:[DependencyNode!]! edges:[DependencyLink!]! }
-type Project implements Node { graph:DependencyGraph dashboard:MergeDashboard ledger: [LedgerEntry!]! timings: [StageTiming!]! id: ID! name: String! rev: Int! importedAt: Float spec: String menus: [Menu!]! services: Services tickets: [Ticket!]! }
+type Project implements Node { graph:DependencyGraph dashboard:MergeDashboard ledger: [LedgerEntry!]! timings: [StageTiming!]! id: ID! name: String! rev: Int! importedAt: Float spec: String menus: [Menu!]! services: Services tickets: [Ticket!]! boardTickets: [Ticket!]! ticketHistory(first: Int!, after: String): TicketHistoryConnection }
+type TicketHistoryConnection { edges: [TicketHistoryEdge!]! totalCount: Int! pageInfo: PageInfo! }
+type TicketHistoryEdge { cursor: String! node: ImportedTicket! }
+type PageInfo { startCursor: String endCursor: String hasPreviousPage: Boolean! hasNextPage: Boolean! }
 type ProjectSummary { key: ID! name: String! }
 type Query { projects: [ProjectSummary!]! project(key: ID!): Project! node(id: ID!): Node }
 type Subscription { projectChanged: Project! }

@@ -1,9 +1,10 @@
 import { TicketCode, TicketRef } from "./Insights";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X, Pencil } from "lucide-react";
 import type { Ticket } from "./main";
 import { labels } from "../model";
 import { uid } from "./Decisions";
+import { fetchImportedDetails } from "./relay";
 type Row = Ticket & { id: number };
 
 export function TicketDetail({
@@ -24,10 +25,26 @@ export function TicketDetail({
   const lf = (id: number) => list.find((x) => x.id === id)?.code || "#" + id;
   const [log, setLog] = useState("");
   const [loading, busy] = useState(false);
+  const [full, setFull] = useState<{ brief?: string | null; paths?: readonly string[] }>();
+  const [detailError, setDetailError] = useState(false);
+  const code = t.imported && t.id > 0 ? t.code : undefined;
+  useEffect(() => {
+    if (!code) return;
+    const sub = fetchImportedDetails(code).subscribe({
+      next: ({ node }) => {
+        if (node?.paths) setFull(node);
+        else setDetailError(true);
+      },
+      error: () => setDetailError(true),
+    });
+    return () => sub.unsubscribe();
+  }, [code]);
   async function load() {
     busy(true);
     try {
-      const res = await fetch("/api/log/" + t.id);
+      const res = await fetch(t.imported
+        ? "/api/roche/log?id=" + encodeURIComponent(t.code ?? "")
+        : "/api/log/" + t.id);
       setLog(res.ok ? await res.text() : "로그를 읽을 수 없습니다.");
     } catch {
       setLog("서버 연결 실패");
@@ -75,7 +92,7 @@ export function TicketDetail({
     ["선행 티켓", ids(t.deps)],
     ["잠금 대기", ids(t.fileDeps)],
     ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
-    ["쓰기 범위", (t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
+    ["쓰기 범위", (full?.paths ?? t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
     ["담당", t.agent || (t.startedAt ? "Codex" : "")],
     ["로컬 브랜치", t.localBranch],
     ["병합 커밋", t.mergeCommit],
@@ -131,7 +148,10 @@ export function TicketDetail({
         </button>
       </div>
       <h2>{rich(t.title)}</h2>
-      {t.brief?.split(/(?=배경:|할 일:|범위 밖:|완료 조건:|참고:)/).map((part, i) => {
+      {code && !full && (
+        detailError ? <p role="alert">티켓 상세를 불러오지 못했습니다.</p> : <p>티켓 상세 불러오는 중…</p>
+      )}
+      {(full ? full.brief : t.brief)?.split(/(?=배경:|할 일:|범위 밖:|완료 조건:|참고:)/).map((part, i) => {
         const heading = part.match(/^(배경|할 일|범위 밖|완료 조건|참고):/);
         return (
           <div key={i}>
@@ -153,7 +173,15 @@ export function TicketDetail({
           {t.gate.step} {t.gate.start && new Date(t.gate.start).toLocaleString("ko-KR")}
         </p>
       )}
-      {t.events?.length ? (
+      {t.imported ? (
+        <details>
+          <summary>워커 실행 로그</summary>
+          <button onClick={load} disabled={loading}>
+            {loading ? "불러오는 중…" : "로그 불러오기"}
+          </button>
+          {log && <pre>{log}</pre>}
+        </details>
+      ) : t.events?.length ? (
         <details>
           <summary>자동 투입 · 병합 로그</summary>
           {t.events.map((e, i) => (

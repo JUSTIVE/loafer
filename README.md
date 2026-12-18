@@ -1,6 +1,6 @@
 # Loafer
 
-로컬 프로젝트용 보드입니다. Node 24 이상과 Bun을 사용합니다.
+로컬 프로젝트용 보드입니다. Node 26.15.1(.nvmrc)과 Bun을 사용합니다.
 
 ```sh
 bun install

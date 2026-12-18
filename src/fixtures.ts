@@ -30,11 +30,11 @@ export function mockBoard() {
         resolution: { __typename: "ResolvedDecision", summary: "메뉴", day: null },
       },
     ],
+    ticketHistory: null,
   };
-  vi.stubGlobal("fetch", async () => ({
-    ok: true,
-    json: async () => ({ data: { project, projects: [{ key: project.id, name: project.name }] } }),
-  }));
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ data: { project, projects: [{ key: project.id, name: project.name }] } }),
+  );
   vi.stubGlobal(
     "EventSource",
     class {

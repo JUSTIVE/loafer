@@ -43,9 +43,14 @@ export function TicketRef({ ticket, code = ticket?.code }: { ticket?: Ticket; co
 }
 import { useState } from "react";
 const hues: Record<string, number> = { A: 16, G: 147, I: 199, M: 322, Q: 46, W: 262, LF: 235 };
+const codePrefix = (code: string) => code.match(/^[A-Za-z]+/)?.[0] || "";
+export function ticketHue(code = "") {
+  const prefix = codePrefix(code);
+  return hues[prefix] ?? ((prefix.charCodeAt(0) || 0) * 47) % 360;
+}
 export function TicketCode({ code = "" }: { code?: string }) {
-  const prefix = code.match(/^[A-Za-z]+/)?.[0] || "";
-  const hue = hues[prefix] ?? ((prefix.charCodeAt(0) || 0) * 47) % 360;
+  const prefix = codePrefix(code);
+  const hue = ticketHue(code);
   return (
     <em className="identifier">
       <i style={{ color: `light-dark(hsl(${hue} 65% 36%),hsl(${hue} 84% 74%))` }}>{prefix}</i>
@@ -53,8 +58,8 @@ export function TicketCode({ code = "" }: { code?: string }) {
     </em>
   );
 }
-import type { BoardDataQuery$data } from "./__generated__/BoardDataQuery.graphql";
-export type Steps = BoardDataQuery$data["project"]["timings"];
+import type { BoardData_reports$data } from "./__generated__/BoardData_reports.graphql";
+export type Steps = BoardData_reports$data["timings"];
 export function duration(n: number) {
   if (n === 0) return "0초";
   if (n < 1) return Math.max(1, Math.round(n * 1000)) + "ms";

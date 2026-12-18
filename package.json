@@ -27,6 +27,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": "26.15.1"
+  },
   "bugs": {
     "url": "https://github.com/JUSTIVE/loafer/issues"
   },
@@ -34,7 +37,7 @@
   "dependencies": {
     "@babel/parser": "7.28.5",
     "cmdk": "^1.1.1",
-    "graphql": "16",
+    "graphql": "17.1.0",
     "lucide-react": "^1.94.0",
     "prettier": "^3.10.3",
     "react": "^19.3.1",

@@ -4,103 +4,7 @@ export const project = graphql`
     id
     name
     rev
-    graph {
-      nodes {
-        code
-        layer
-        ready
-        frontier
-        ghost
-        reasons
-      }
-      edges {
-        source
-        target
-        kind
-      }
-    }
-    dashboard {
-      at
-      goal
-      hour
-      day
-      waitMedian
-      waitP90
-      gateAttempts
-      gateFailed
-      mergeAttempts
-      mergeFailed
-      hours {
-        at
-        merged
-        failures
-        peak
-        mergedCodes
-        failedCodes
-      }
-      timeline {
-        code
-        attempts
-        result
-        reason
-        gateStart
-        gateEnd
-        waitStart
-        waitEnd
-        mergeStart
-        mergeEnd
-      }
-      queues {
-        name
-        day
-        week
-        median
-        p90
-        failed
-        attempts
-      }
-      failures {
-        kind
-        name
-        n
-      }
-      retries {
-        code
-        attempts
-        failed
-        merges
-      }
-      slow {
-        code
-        kind
-        age
-      }
-    }
-    timings {
-      __typename
-      ... on GateTiming {
-        host
-      }
-      lastAt
-      tool
-      stage
-      n
-      last
-      median
-      p90
-    }
-    ledger {
-      code
-      day
-      quote
-      summary
-      compressed
-      scopes
-      refs
-      supersedes
-    }
     importedAt
-    spec
     menus {
       id
       name
@@ -114,7 +18,7 @@ export const project = graphql`
         ...BoardData_service @relay(mask: false)
       }
     }
-    tickets {
+    tickets: boardTickets {
       __typename
       id
       number
@@ -232,33 +136,195 @@ export const project = graphql`
           }
         }
       }
-      ... on ImportedTicket {
-        importedPhase {
-          __typename
-          ... on Blocked {
-            reason
-          }
-          ... on Canceled {
-            reason
-          }
-          ... on Completed {
-            result
-          }
-          ... on ImportedActive {
-            stage
-          }
-        }
-        paths
-        fileDependencies {
+      ...BoardData_importedTicket @relay(mask: false)
+    }
+    ticketHistory(first: 80) {
+      ...BoardData_history @relay(mask: false)
+    }
+  }
+`;
+export const reports = graphql`
+  fragment BoardData_reports on Project {
+    graph {
+      nodes {
+        code
+        layer
+        ready
+        frontier
+        ghost
+        reasons
+      }
+      edges {
+        source
+        target
+        kind
+      }
+    }
+    dashboard {
+      at
+      goal
+      hour
+      day
+      waitMedian
+      waitP90
+      gateAttempts
+      gateFailed
+      mergeAttempts
+      mergeFailed
+      hours {
+        at
+        merged
+        failures
+        peak
+        mergedCodes
+        failedCodes
+      }
+      timeline {
+        code
+        attempts
+        result
+        reason
+        gateStart
+        gateEnd
+        waitStart
+        waitEnd
+        mergeStart
+        mergeEnd
+      }
+      queues {
+        name
+        day
+        week
+        median
+        p90
+        failed
+        attempts
+      }
+      failures {
+        kind
+        name
+        n
+      }
+      retries {
+        code
+        attempts
+        failed
+        merges
+      }
+      slow {
+        code
+        kind
+        age
+      }
+    }
+    timings {
+      __typename
+      ... on GateTiming {
+        host
+      }
+      lastAt
+      tool
+      stage
+      n
+      last
+      median
+      p90
+    }
+    ledger {
+      code
+      day
+      quote
+      summary
+      compressed
+      scopes
+      refs
+      supersedes
+    }
+    spec
+  }
+`;
+export const importedTicket = graphql`
+  fragment BoardData_importedTicket on Ticket {
+    ... on ImportedTicket {
+    mergePosition {
+      position
+      state
+      slot
+    }
+    importedPhase {
+      __typename
+      ... on Blocked {
+        reason
+      }
+      ... on Canceled {
+        reason
+      }
+      ... on Completed {
+        result
+      }
+      ... on ImportedActive {
+        stage
+      }
+    }
+    pathSummary {
+      first
+      count
+    }
+    fileDependencies {
+      id
+      number
+    }
+    agent
+    briefPreview
+    archNote
+    mergeCondition
+    decisionRef
+    worktree
+    }
+  }
+`;
+export const history = graphql`
+  fragment BoardData_history on TicketHistoryConnection {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    edges {
+      cursor
+      node {
+        __typename
+        id
+        number
+        code
+        title
+        area
+        priority
+        note
+        dependencies {
           id
           number
         }
-        agent
+        ...BoardData_importedTicket @relay(mask: false)
+      }
+    }
+  }
+`;
+export const historyPage = graphql`
+  query BoardDataHistoryPageQuery($key: ID!, $after: String!) {
+    project(key: $key) {
+      ticketHistory(first: 600, after: $after) {
+        ...BoardData_history @relay(mask: false)
+      }
+    }
+  }
+`;
+export const ticketDetail = graphql`
+  query BoardDataTicketDetailQuery($id: ID!) {
+    node(id: $id) {
+      ... on ImportedTicket {
+        paths
         brief
-        archNote
-        mergeCondition
-        decisionRef
-        worktree
       }
     }
   }
@@ -294,6 +360,7 @@ export const query = graphql`
     }
     project(key: $key) {
       ...BoardData_project @relay(mask: false)
+      ...BoardData_reports @defer
     }
   }
 `;
@@ -301,6 +368,7 @@ export const changes = graphql`
   subscription BoardDataSubscription {
     projectChanged {
       ...BoardData_project @relay(mask: false)
+      ...BoardData_reports
     }
   }
 `;
