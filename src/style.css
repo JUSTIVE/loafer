@@ -1075,7 +1075,17 @@ dialog details {
   flex: 0 0 100%;
   flex-wrap: nowrap;
   min-width: 0;
+  box-sizing: border-box;
   white-space: nowrap;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, light-dark(#358bff, #438fff) var(--lock-tint), transparent);
+  color: light-dark(#14488d, #b9daff);
+}
+.ticket .path-row .more {
+  margin-left: auto;
+  color: inherit;
 }
 .path-row svg {
   flex: none;

@@ -18,7 +18,7 @@ import { Command as Palette } from "cmdk";
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Folder,
+  FolderLock,
   UserRound,
   LayoutDashboard,
   GitFork,
@@ -372,8 +372,16 @@ function App() {
             </small>
           )}
           {t.paths && (
-            <small className="path-row" title={t.paths}>
-              <Folder />
+            <small
+              className="path-row"
+              title={`잠금 경로 ${files.length}개 · ${t.paths}`}
+              style={
+                {
+                  "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, files.length)))}%`,
+                } as React.CSSProperties
+              }
+            >
+              <FolderLock />
               <em className="first-path">
                 <span>{path.slice(0, middle).join("")}</span>
                 <span>
