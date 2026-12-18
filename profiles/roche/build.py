@@ -6,7 +6,7 @@ import os, subprocess as sp, shutil, tempfile, sys
 here = Path(__file__).resolve().parent
 project = Path(sys.argv[1]).resolve()
 target = Path(sys.argv[2]).resolve()
-rev = "54514583a272014328071174c7f0dc2064b31fd8"
+rev = "82ae2df4cec47d1ea9c4103cbcb313cef5eb9fe2"
 target.mkdir(parents=True, exist_ok=True)
 root = Path(tempfile.mkdtemp(prefix="source-", dir=target)) / "tools"
 root.mkdir()
