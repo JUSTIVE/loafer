@@ -155,7 +155,7 @@ export function MergeDashboard({
           <>
             <div
               className="run-plot"
-              style={{ height: Math.min(168, Math.max(48, d.timeline.length * 2)) }}
+              style={{ height: Math.min(672, Math.max(192, d.timeline.length * 8)) }}
             >
               {pace.plot}
               <div className="observations" style={{ height: pace.height + "%" }}>

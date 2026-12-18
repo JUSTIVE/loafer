@@ -361,14 +361,14 @@ small span {
   overflow-wrap: anywhere;
 }
 .card:hover {
-  background: light-dark(white, var(--night-card));
+  background-color: light-dark(white, var(--night-card));
   border-color: color-mix(in srgb, light-dark(#b9bbcd, #5f708a) var(--border-opacity), transparent);
   transform: translateY(-1px);
 }
 .card.ticket {
   background-image: linear-gradient(
     160deg,
-    hsl(var(--kind-hue) 75% 55% / 10%),
+    hsl(var(--kind-hue) 75% 55% / 14%),
     transparent 55%
   );
 }
@@ -1326,7 +1326,8 @@ dialog details {
   color: light-dark(#566170, #b3c1d4);
 }
 .rank[data-rank="x"] {
-  color: light-dark(#a11c69, #e894cd);
+  color: white;
+  background: linear-gradient(100deg, #d81b60, #8e24c9);
 }
 .rank[data-rank="0"] {
   color: light-dark(#b21e31, #f78b92);
@@ -1500,7 +1501,7 @@ dialog details {
     color-mix(in srgb, light-dark(#dce1e9, var(--night-line)) var(--border-opacity), transparent);
 }
 .board .ticket {
-  background: light-dark(#fff, var(--night-card));
+  background-color: light-dark(#fff, var(--night-card));
   border: 1px solid
     color-mix(in srgb, light-dark(#dae0e9, var(--night-edge)) var(--border-opacity), transparent);
   box-shadow: 0 1px 2px #0001;
@@ -1508,7 +1509,7 @@ dialog details {
 .board .ticket:hover,
 .board .ticket:focus-visible {
   border-color: color-mix(in srgb, var(--lane) var(--border-opacity), transparent);
-  background: light-dark(#fff, #212937);
+  background-color: light-dark(#fff, #212937);
 }
 .board .empty {
   border: 1px dashed
