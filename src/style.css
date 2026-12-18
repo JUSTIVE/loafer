@@ -888,8 +888,29 @@ button:disabled {
 .ticket-detail {
   width: min(840px, 96vw);
   max-height: 80dvh;
+  padding-top: 0;
   overflow-y: auto;
   overflow-wrap: anywhere;
+}
+.ticket-detail .detail-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -24px;
+  padding: 12px 56px 12px 24px;
+  min-height: 56px;
+  background: inherit;
+}
+.detail-header .detail-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 40px;
+  height: 40px;
+  justify-content: center;
+}
+.detail-header .detail-close:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .ticket-detail .detail-edit {
   margin-left: auto;

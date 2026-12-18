@@ -106,7 +106,7 @@ export function TicketDetail({
       }}
       onCancel={close}
     >
-      <div className="line">
+      <div className="line detail-header">
         <code>
           <TicketCode code={lf(t.id)} />
         </code>
@@ -126,7 +126,7 @@ export function TicketDetail({
             편집
           </button>
         )}
-        <button aria-label="닫기" onClick={close}>
+        <button className="detail-close" aria-label="닫기" onClick={close}>
           <X />
         </button>
       </div>
