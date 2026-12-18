@@ -1,6 +1,7 @@
 /* Keep both schemes in CSS so the production compiler can initialize theme colors. */
 :root {
   color-scheme: dark;
+  --border-opacity: 50%;
   --night-canvas: #050609;
   --night-panel: #0e1117;
   --night-card: #181d26;
@@ -85,7 +86,8 @@ header {
   padding: 18px 10px 12px;
   gap: 24px;
   background: light-dark(#fafafb, var(--night-panel));
-  border-right: 1px solid light-dark(#ebebef, var(--night-line));
+  border-right: 1px solid
+    color-mix(in srgb, light-dark(#ebebef, var(--night-line)) var(--border-opacity), transparent);
 }
 .brand {
   padding: 0 10px;
@@ -175,7 +177,8 @@ h3 small {
 .search,
 .primary {
   height: 32px;
-  border: 1px solid light-dark(#e3e4ea, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#e3e4ea, var(--night-edge)) var(--border-opacity), transparent);
   border-radius: 8px;
   padding: 0 12px;
   color: light-dark(#626575, var(--night-secondary));
@@ -205,8 +208,9 @@ h3 small {
 }
 .board > section {
   background: light-dark(#f2f4f8, var(--night-panel));
-  border: 1px solid light-dark(#dce1e9, var(--night-line));
-  border-top: 3px solid var(--lane);
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dce1e9, var(--night-line)) var(--border-opacity), transparent);
+  border-top: 3px solid color-mix(in srgb, var(--lane) var(--border-opacity), transparent);
 
   padding: 6px;
   border-radius: 9px;
@@ -227,7 +231,8 @@ small span {
   display: block;
   text-align: left;
   background: light-dark(white, var(--night-card));
-  border: 1px solid light-dark(#e5e6eb, var(--night-line));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#e5e6eb, var(--night-line)) var(--border-opacity), transparent);
   border-radius: 10px;
   padding: 15px;
   margin-bottom: 10px;
@@ -236,7 +241,7 @@ small span {
 }
 .card:hover {
   background: light-dark(white, var(--night-card));
-  border-color: light-dark(#b9bbcd, #5f708a);
+  border-color: color-mix(in srgb, light-dark(#b9bbcd, #5f708a) var(--border-opacity), transparent);
   transform: translateY(-1px);
 }
 small,
@@ -298,7 +303,8 @@ aside,
 }
 .edge {
   gap: 24px;
-  border-bottom: 1px solid light-dark(#eee, var(--night-line));
+  border-bottom: 1px solid
+    color-mix(in srgb, light-dark(#eee, var(--night-line)) var(--border-opacity), transparent);
   padding: 16px 0;
   justify-content: center;
 }
@@ -348,7 +354,8 @@ textarea,
 label select {
   display: block;
   width: 100%;
-  border: 1px solid light-dark(#dddfe6, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-edge)) var(--border-opacity), transparent);
   border-radius: 7px;
   margin-top: 5px;
   padding: 9px;
@@ -370,7 +377,8 @@ details label {
     padding: 12px 16px;
     gap: 12px;
     border-right: 0;
-    border-bottom: 1px solid light-dark(#ebebef, var(--night-line));
+    border-bottom: 1px solid
+      color-mix(in srgb, light-dark(#ebebef, var(--night-line)) var(--border-opacity), transparent);
   }
   main {
     margin-left: 0;
@@ -425,7 +433,8 @@ details label {
   margin-block: -12px;
   padding: 9px 11px;
   color: light-dark(#555968, var(--night-secondary));
-  border: 1px solid light-dark(#dddfe6, var(--night-line));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-line)) var(--border-opacity), transparent);
   font-size: 13px;
 }
 kbd {
@@ -440,7 +449,8 @@ kbd {
   padding: 0;
   width: min(560px, 94vw);
   margin: 12dvh auto auto;
-  border: 1px solid light-dark(#dddfe6, var(--night-line));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-line)) var(--border-opacity), transparent);
   box-shadow: 0 18px 70px #0003;
 }
 .palette-input,
@@ -451,7 +461,8 @@ kbd {
 }
 .palette-input {
   padding: 10px 14px 10px 20px;
-  border-bottom: 1px solid light-dark(#ebebef, var(--night-line));
+  border-bottom: 1px solid
+    color-mix(in srgb, light-dark(#ebebef, var(--night-line)) var(--border-opacity), transparent);
 }
 [cmdk-input] {
   flex: 1;
@@ -497,7 +508,8 @@ kbd {
 .machines article,
 .metrics {
   padding: 13px;
-  border: 1px solid light-dark(#e5e6eb, var(--night-line));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#e5e6eb, var(--night-line)) var(--border-opacity), transparent);
   border-radius: 12px;
 }
 .machine-title,
@@ -520,7 +532,8 @@ kbd {
   font-size: 12px;
 }
 .machine-title button {
-  border: 1px solid light-dark(#dddfe6, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-edge)) var(--border-opacity), transparent);
   padding: 5px 10px;
 }
 .job {
@@ -567,7 +580,8 @@ kbd {
 }
 .line input {
   margin-left: auto;
-  border: 1px solid light-dark(#dddfe6, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-edge)) var(--border-opacity), transparent);
   padding: 10px;
   border-radius: 8px;
   width: min(100%, 300px);
@@ -598,7 +612,7 @@ main:has(.ledger) .toolbar,
   flex-wrap: wrap;
 }
 .ledger-tools {
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) var(--border-opacity), transparent);
   gap: 18px;
 }
 .ledger-tools button {
@@ -611,14 +625,14 @@ main:has(.ledger) .toolbar,
 }
 .ledger-tools button[aria-pressed="true"] {
   color: var(--accent);
-  border-color: currentColor;
+  border-color: color-mix(in srgb, currentColor var(--border-opacity), transparent);
 }
 .ledger-search {
   margin-left: auto;
   flex-wrap: nowrap;
   padding: 6px 10px;
   background: light-dark(#f4f6f8, var(--night-card));
-  border: 1px solid var(--rule);
+  border: 1px solid color-mix(in srgb, var(--rule) var(--border-opacity), transparent);
   border-radius: 7px;
   width: 280px;
   color: var(--muted);
@@ -628,7 +642,7 @@ main:has(.ledger) .toolbar,
   flex: 1;
 }
 .ledger-search:focus-within {
-  border-color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) var(--border-opacity), transparent);
 }
 .ledger-search input:focus {
   outline: none;
@@ -654,7 +668,7 @@ main:has(.ledger) .toolbar,
   color: var(--accent);
 }
 .ledger article {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid color-mix(in srgb, var(--rule) var(--border-opacity), transparent);
   padding: 20px 4px;
   overflow-wrap: anywhere;
   scroll-margin-top: 15px;
@@ -727,7 +741,7 @@ main:has(.ledger) .toolbar,
 }
 .ledger blockquote {
   margin: 6px 0;
-  border-left: 2px solid var(--rule);
+  border-left: 2px solid color-mix(in srgb, var(--rule) var(--border-opacity), transparent);
   padding-left: 10px;
 }
 .entry-links {
@@ -859,7 +873,8 @@ code {
 }
 .worker-limit button,
 .slots button {
-  border: 1px solid light-dark(#dddfe6, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dddfe6, var(--night-edge)) var(--border-opacity), transparent);
   padding: 4px 9px;
 }
 .slots,
@@ -885,7 +900,8 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(76px, 22%) 1fr;
   padding: 12px 0;
-  border-top: 1px solid light-dark(#ebebef, var(--night-line));
+  border-top: 1px solid
+    color-mix(in srgb, light-dark(#ebebef, var(--night-line)) var(--border-opacity), transparent);
 }
 .ticket-detail dt {
   color: light-dark(#626575, var(--night-muted));
@@ -1245,7 +1261,7 @@ dialog details {
   align-items: center;
   font-size: 11px;
   line-height: 1.5;
-  border-top: 1px solid var(--chart-line);
+  border-top: 1px solid color-mix(in srgb, var(--chart-line) var(--border-opacity), transparent);
 }
 .step-row .track {
   margin-inline: 1px;
@@ -1293,20 +1309,23 @@ dialog details {
 .board .lane-scroll > .hint {
   padding: 0 5px 9px;
   margin: 0 0 7px;
-  border-bottom: 1px solid light-dark(#dce1e9, var(--night-line));
+  border-bottom: 1px solid
+    color-mix(in srgb, light-dark(#dce1e9, var(--night-line)) var(--border-opacity), transparent);
 }
 .board .ticket {
   background: light-dark(#fff, var(--night-card));
-  border: 1px solid light-dark(#dae0e9, var(--night-edge));
+  border: 1px solid
+    color-mix(in srgb, light-dark(#dae0e9, var(--night-edge)) var(--border-opacity), transparent);
   box-shadow: 0 1px 2px #0001;
 }
 .board .ticket:hover,
 .board .ticket:focus-visible {
-  border-color: var(--lane);
+  border-color: color-mix(in srgb, var(--lane) var(--border-opacity), transparent);
   background: light-dark(#fff, #212937);
 }
 .board .empty {
-  border: 1px dashed light-dark(#cdd4df, var(--night-edge));
+  border: 1px dashed
+    color-mix(in srgb, light-dark(#cdd4df, var(--night-edge)) var(--border-opacity), transparent);
   border-radius: 7px;
   padding: 18px 6px;
 }
@@ -1341,8 +1360,12 @@ dialog details {
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
   padding: 1px 5px;
-  border: 1px solid currentColor;
-  border-color: color-mix(in srgb, currentColor var(--ref-strength, 58%), transparent);
+  border: 1px solid;
+  border-color: color-mix(
+    in srgb,
+    color-mix(in srgb, currentColor var(--ref-strength, 58%), transparent) var(--border-opacity),
+    transparent
+  );
   background: color-mix(in srgb, currentColor 8%, transparent);
   border-radius: 5px;
   font-size: 11px;
@@ -1359,7 +1382,7 @@ dialog details {
   background: transparent;
 }
 .ref:hover .ticket-ref {
-  border-color: currentColor;
+  border-color: color-mix(in srgb, currentColor var(--border-opacity), transparent);
   background: color-mix(in srgb, currentColor 16%, transparent);
 }
 .ticket .ticket-meta .relation {
@@ -1394,7 +1417,7 @@ dialog details {
 }
 .merge-charts article,
 .chart-kpis {
-  border: 1px solid var(--chart-line);
+  border: 1px solid color-mix(in srgb, var(--chart-line) var(--border-opacity), transparent);
   background: light-dark(#fafbfd, var(--night-panel));
   border-radius: 7px;
   padding: 9px 11px;
@@ -1423,7 +1446,7 @@ dialog details {
   display: flex;
   height: 77px;
   position: relative;
-  border-bottom: 1px solid var(--chart-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--chart-line) var(--border-opacity), transparent);
   background: linear-gradient(var(--chart-line) 1px, transparent 1px) 0 0/100% 25%;
 }
 .hour-plot > div {
@@ -1515,7 +1538,7 @@ dialog details {
 }
 .merge-charts :is(th, td) {
   padding: 4px 3px;
-  border-bottom: 1px solid var(--chart-line);
+  border-bottom: 1px solid color-mix(in srgb, var(--chart-line) var(--border-opacity), transparent);
 }
 .merge-charts th {
   color: var(--chart-muted);
@@ -1675,7 +1698,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
 .pace-key button::before {
   content: "";
   width: 17px;
-  border-top: 2px solid currentColor;
+  border-top: 2px solid color-mix(in srgb, currentColor var(--border-opacity), transparent);
 }
 .pace-key button[aria-pressed="false"] {
   opacity: 0.45;
@@ -1750,7 +1773,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
 }
 .frontier,
 .graph-pane {
-  border: 1px solid var(--edge);
+  border: 1px solid color-mix(in srgb, var(--edge) var(--border-opacity), transparent);
   border-radius: 9px;
   overflow: auto;
   background: light-dark(#f6f7fa, var(--night-panel));
@@ -1771,7 +1794,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   display: block;
   width: 100%;
   text-align: left;
-  border-top: 1px solid var(--edge);
+  border-top: 1px solid color-mix(in srgb, var(--edge) var(--border-opacity), transparent);
   border-radius: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -1793,7 +1816,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   gap: 12px;
   flex-wrap: wrap;
   padding: 9px;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid color-mix(in srgb, var(--edge) var(--border-opacity), transparent);
 }
 .graph-key span {
   font-size: 11px;
@@ -1804,10 +1827,11 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   display: inline-block;
   vertical-align: middle;
   margin-right: 5px;
-  border-top: 1px solid currentColor;
+  border-top: 1px solid color-mix(in srgb, currentColor var(--border-opacity), transparent);
 }
 .graph-key span:last-child:before {
-  border-top: 1px dashed var(--status-merging);
+  border-top: 1px dashed
+    color-mix(in srgb, var(--status-merging) var(--border-opacity), transparent);
 }
 .graph-scroll {
   flex: 1;
@@ -1828,7 +1852,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   height: 42px;
   padding: 4px 8px;
   font-size: 11px;
-  border: 1px solid;
+  border: 1px solid color-mix(in srgb, currentColor var(--border-opacity), transparent);
   background: light-dark(white, var(--night-card));
 }
 .graph-node span {

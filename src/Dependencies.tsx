@@ -187,7 +187,10 @@ export function Dependencies({
                     style={{
                       left: n.x,
                       top: n.y,
-                      borderColor: "var(--status-" + state + ")",
+                      borderColor:
+                        "color-mix(in srgb, var(--status-" +
+                        state +
+                        ") var(--border-opacity), transparent)",
                       opacity: active && !related.has(n.code) ? 0.38 : 1,
                     }}
                     title={n.code + " " + (n.t?.title || "")}
