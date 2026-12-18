@@ -5,6 +5,7 @@ profile=$(cd "$(dirname "$0")" && pwd)
 repo=${ROCHE_MAIN_REPO:?}
 queue=${Q_QUEUE_DIR:?}
 logs=${ROCHE_WT_ROOT:?}/_logs
+gate_slots=$ROCHE_WT_ROOT/_locks/pmg.
 worktree=${DISPATCH_WORKTREE:?}
 prompt=${DISPATCH_PROMPT:?}
 
@@ -36,7 +37,7 @@ printf 'claude-worker: role=%s model=%s mode=%s\n' "${role:-none}" "${model:-son
 
 cd "$cwd"
 exec /usr/bin/sandbox-exec \
-  -D "CWD=$cwd" -D "GIT_DIR=$git_dir" -D "QUEUE=$queue" -D "LOGS=$logs" \
+  -D "CWD=$cwd" -D "GIT_DIR=$git_dir" -D "QUEUE=$queue" -D "LOGS=$logs" -D "GATE_SLOTS=$gate_slots" \
   -D "CLAUDE_STATE=$HOME/.claude" -D "CLAUDE_JSON=$HOME/.claude.json" -D "TEMP=$temp_dir" \
   -p '(version 1)
       (allow default)
@@ -46,6 +47,7 @@ exec /usr/bin/sandbox-exec \
         (subpath (param "GIT_DIR"))
         (subpath (param "QUEUE"))
         (subpath (param "LOGS"))
+        (prefix (param "GATE_SLOTS"))
         (subpath (param "CLAUDE_STATE"))
         (prefix (param "CLAUDE_JSON"))
         (subpath (param "TEMP"))

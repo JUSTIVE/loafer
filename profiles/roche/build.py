@@ -7,11 +7,12 @@ here = Path(__file__).resolve().parent
 project = Path(sys.argv[1]).resolve()
 target = Path(sys.argv[2]).resolve()
 rev = "82ae2df4cec47d1ea9c4103cbcb313cef5eb9fe2"
+standalone_wt_rev = "54514583a272014328071174c7f0dc2064b31fd8"
 target.mkdir(parents=True, exist_ok=True)
 root = Path(tempfile.mkdtemp(prefix="source-", dir=target)) / "tools"
 root.mkdir()
 parts = (
-    ["go.mod", "integration/wt.sh", "integration/profiles"]
+    ["go.mod", "integration/profiles"]
     + ["cmd/" + x for x in ["q", "dispatchd", "merged", "boardd"]]
     + [
         "internal/" + x
@@ -27,6 +28,12 @@ with tempfile.TemporaryFile() as tar:
     tar.seek(0)
     sp.run(["tar", "-xf", "-", "-C", root], stdin=tar, check=True)
 os.chdir(root)
+Path("integration/wt.sh").write_bytes(
+    sp.check_output(
+        ["git", "-C", project, "show", standalone_wt_rev + ":tools/integration/wt.sh"]
+    )
+)
+Path("integration/wt.sh").chmod(0o755)
 
 
 def edit(file, old, new):
@@ -281,5 +288,6 @@ sp.run(
     ],
     check=True,
 )
+sp.run(["bash", "-n", wt], check=True)
 shutil.copy(wt, out / "wt.sh")
 print(root)
