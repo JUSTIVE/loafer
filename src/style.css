@@ -1220,21 +1220,23 @@ dialog details {
   flex: none;
 }
 .first-path {
+  flex: 1;
   display: flex;
   min-width: 0;
   white-space: nowrap;
 }
-.first-path > span {
+.first-path > bdi {
   min-width: 0;
   overflow: hidden;
 }
-.first-path > span:last-child {
-  direction: rtl;
-  text-align: left;
-  flex-shrink: 0.65;
+.first-path > bdi:last-child {
+  flex: none;
+  max-width: calc(100% - 36px);
+  display: flex;
+  justify-content: flex-end;
 }
 .owner em,
-.first-path > span:first-child {
+.first-path > bdi:first-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

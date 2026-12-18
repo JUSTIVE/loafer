@@ -338,8 +338,14 @@ function App() {
       : 0;
     const preview = t.result || t.brief || t.note || t.quote;
     const files = t.writePaths || t.paths.split(", ").filter(Boolean);
-    const path = Array.from(files[0] || "");
-    const middle = Math.ceil(path.length / 2);
+    const path = files[0] || "";
+    const slash = path.lastIndexOf("/", path.length - 2);
+    const split =
+      slash > 0
+        ? slash
+        : Array.from(path)
+            .slice(0, Math.ceil(Array.from(path).length / 2))
+            .join("").length;
     const owner = t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정");
     const rank = t.priority ?? 9;
     const more = (n: number) => (n > 1 ? <em className="more">+{n - 1}</em> : null);
@@ -419,11 +425,9 @@ function App() {
               }
             >
               <FolderLock />
-              <em className="first-path">
-                <span>{path.slice(0, middle).join("")}</span>
-                <span>
-                  <bdi dir="ltr">{path.slice(middle).join("")}</bdi>
-                </span>
+              <em className="first-path" dir="ltr">
+                <bdi>{path.slice(0, split)}</bdi>
+                <bdi>{path.slice(split)}</bdi>
               </em>
               {more(files.length)}
             </small>
