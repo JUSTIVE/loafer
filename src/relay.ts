@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useLazyLoadQuery } from "react-relay";
+import { fetchQuery, useLazyLoadQuery } from "react-relay";
 import {
   Environment,
   Network,
@@ -181,7 +181,35 @@ export function useBoard() {
     key: imported ? "ROCHE" : "LOCAL",
   });
   useEffect(() => {
-    if (imported) return;
+    if (imported) {
+      const source = new EventSource("/api/roche-events");
+      let request:
+        | ReturnType<ReturnType<typeof fetchQuery<BoardDataQuery>>["subscribe"]>
+        | undefined;
+      source.onerror = () => connected(false);
+      source.onmessage = (e) => {
+        const update = JSON.parse(e.data);
+        if (update.snapshot) {
+          source.close();
+          return;
+        }
+        if (!update.online) {
+          connected(false);
+          return;
+        }
+        request?.unsubscribe();
+        request = fetchQuery<BoardDataQuery>(
+          environment,
+          query,
+          { key: "ROCHE" },
+          { fetchPolicy: "network-only" },
+        ).subscribe({ next: () => connected(true), error: () => connected(false) });
+      };
+      return () => {
+        source.close();
+        request?.unsubscribe();
+      };
+    }
     const online = () => connected(true),
       offline = () => connected(false);
     window.addEventListener("loafer-live", online);

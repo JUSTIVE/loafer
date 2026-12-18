@@ -14,9 +14,17 @@ http://127.0.0.1:4317 에서 보드를 엽니다. boardd는 빌드한 화면과 
 
 첫 실행 시 project.json을 읽어 .loafer.db를 만듭니다. 티켓, 관계, 경로, 결정, 실행 이력과 서비스 설정은 별도 테이블에 저장합니다. 다른 프로젝트는 초기 파일의 name, menus, tickets를 바꾸고 별도 LOAFER_DB 경로로 시작하세요. 백업할 때는 서버와 러너를 중지하고 DB를 복사하세요.
 
-### Roche 읽기 전용 가져오기
+### Roche 운영 프로필
 
-Roche 보드가 127.0.0.1:8765에서 실행 중일 때 `bun run import:roche`로 큐와 단계별 통계를 .loafer-roche.db에 가져옵니다. 큐 디렉터리는 기본적으로 ~/.local/share/chessrogue/queue이며 명령의 첫 인자로 변경할 수 있습니다. [가져온 보드](http://127.0.0.1:4317/?project=roche)는 자동 투입과 편집을 지원하지 않습니다. 갱신하려면 명령을 다시 실행하고 화면을 새로고침하세요. 연결 대상이 없는 참조는 unresolved 테이블에 보존됩니다.
+[Loafer 보드](http://127.0.0.1:4317/?project=roche)는 조회 전용입니다. 기존 주소는 이 화면으로 연결되며 [Roche 운영 패널](http://127.0.0.1:8765/?legacy=1)에서 자동 투입을 일시 정지하거나 재개할 수 있습니다. 기존 API와 `tools/queue/q` 명령을 유지합니다.
+
+원본 큐는 `~/.local/share/loafer/projects/roche/queue`에 있고 기존 경로는 여기에 연결됩니다. 화면이 열려 있는 동안 서버가 5초마다 변경을 확인하고 SQLite 조회 데이터와 통계를 갱신한 뒤 SSE로 알립니다. 연결이 끊기면 마지막 데이터가 유지됩니다. 프로필 없이 한 번만 가져오려면 `bun run import:roche`를 사용합니다.
+
+Roche 저장소의 `git config --local --get loafer.profile`이 가리키는 실행 파일로 큐와 워크트리 명령을 연결합니다. `q submit`과 기존 `wt.sh pr`은 로컬 큐에 제출합니다. 역할별 승인과 원격 게이트를 거쳐 검증한 커밋만 로컬 main에 fast-forward로 반영합니다. 원격 푸시와 GitHub PR 생성은 수행하지 않습니다.
+
+- 자동 투입 상한은 `~/.local/share/loafer/projects/roche/profile.sh limit 12`처럼 1~64로 설정합니다.
+- macOS 로그인 후 외장 볼륨 접근 문제로 서비스가 시작되지 않으면 볼륨 접근 권한이 있는 터미널에서 Loafer 루트의 `python3 profiles/roche/start.py`를 실행합니다. 실행 중인 서비스는 건너뜁니다.
+- `profiles/roche/build.py`는 고정된 Roche 커밋에서 도구를 빌드합니다. `python3 profiles/roche/smoke.py <빌드된-tools-경로>`로 격리된 저장소에서 병합을 검증합니다. `install.py`는 기존 큐를 백업하고 전환하는 최초 설치 전용입니다.
 
 단계별 시간은 로컬에서는 다음 전환 시각이 기록된 구간만 집계합니다. Roche는 /api/metrics의 도구별 집계를 사용합니다. P90은 기록의 90%가 해당 시간 이내에 끝났음을 나타냅니다.
 

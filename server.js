@@ -1,3 +1,4 @@
+import { joinRoche } from "./roche-sync.js";
 import { api } from "./graphql.js";
 import { createServer } from "node:http";
 import {
@@ -85,6 +86,7 @@ const server = createServer(async (req, res) => {
     const remote = !!tailnetHost && req.headers.host === tailnetHost;
     if (!remote && !/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host || ""))
       throw Error("Host");
+    if (req.method === "GET" && url === "/api/roche-events") return joinRoche(res);
     if (
       remote &&
       url.startsWith("/api/") &&

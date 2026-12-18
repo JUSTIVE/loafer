@@ -1,0 +1,240 @@
+"""Build Loafer's Roche profile from a pinned local source tree without modifying it."""
+
+from pathlib import Path
+import os, subprocess as sp, shutil, tempfile, sys
+
+here = Path(__file__).resolve().parent
+project = Path(sys.argv[1]).resolve()
+target = Path(sys.argv[2]).resolve()
+rev = "54514583a272014328071174c7f0dc2064b31fd8"
+target.mkdir(parents=True, exist_ok=True)
+root = Path(tempfile.mkdtemp(prefix="source-", dir=target)) / "tools"
+root.mkdir()
+parts = (
+    ["go.mod", "integration/wt.sh", "integration/profiles"]
+    + ["cmd/" + x for x in ["q", "dispatchd", "merged", "boardd"]]
+    + [
+        "internal/" + x
+        for x in "clix fsx gitx gitdiff pyfnmatch pyjson pystr pytime queue flockx queuestore textw directivesdoc".split()
+    ]
+)
+with tempfile.TemporaryFile() as tar:
+    sp.run(
+        ["git", "-C", project, "archive", rev + ":tools", *parts],
+        stdout=tar,
+        check=True,
+    )
+    tar.seek(0)
+    sp.run(["tar", "-xf", "-", "-C", root], stdin=tar, check=True)
+os.chdir(root)
+
+
+def edit(file, old, new):
+    p = Path(file)
+    s = p.read_text()
+    if old not in s:
+        raise RuntimeError((file, old))
+    p.write_text(s.replace(old, new))
+
+
+def block(file, a, b, replacement):
+    s = Path(file).read_text()
+    i = s.index(a)
+    edit(file, s[i : s.index(b, i)], replacement)
+
+
+for p in root.rglob("*.go"):
+    if p.name.endswith("_test.go"):
+        continue
+    s = (
+        p.read_text()
+        .replace("roche/tools/internal/", "loafer/roche/internal/")
+        .replace("origin/main", "refs/heads/main")
+    )
+    s = "".join(
+        line
+        for line in s.splitlines(True)
+        if not ("_ = git" in line and '"fetch"' in line)
+    )
+    p.write_text(s)
+for p in root.rglob("*_test.go"):
+    p.write_text(
+        p.read_text().replace("roche/tools/internal/", "loafer/roche/internal/")
+    )
+edit("go.mod", "module roche/tools", "module loafer/roche")
+edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"')
+shutil.copy(here / "local.go", "cmd/q/loafer_local.go")
+edit(
+    "cmd/q/write_run_edit.go",
+    'case "done":',
+    """case "done":
+ if os.Getenv("LOAFER_HEAD")!="" { landVerified(ds.repoRoot,id,string(t.Status),queue.AsString(t.Get("branch"))) }""",
+)
+edit("cmd/q/write_run_edit.go", '"loafer/roche/internal/queuestore"', "")
+edit("cmd/q/write_run_edit.go", "root := queuestore.RepoRoot()", "")
+edit("cmd/q/write_run_edit.go", ' || gitx.LsRemoteHeads(root, "origin", branch)', "")
+edit("cmd/q/write_run_edit.go", "에도 origin 에도", "에")
+# The train keeps the original worker checkout untouched. Only the tested ref can land.
+block(
+    "cmd/merged/git_util.go",
+    'res := runSh([]string{"git", "-C", GITDIR, "fetch"',
+    'if res.err != nil || res.timedOut || res.rc != 0 {\n\t\treturn ""\n\t}\n\ts := strings.TrimSpace(res.stdout)',
+    """res:=gitIn(GITDIR,"rev-parse","refs/heads/main")
+ """,
+)
+edit(
+    "cmd/merged/daemon.go",
+    "type gateJob struct {",
+    "type gateJob struct {\n source string",
+)
+edit(
+    "cmd/merged/daemon.go",
+    "type gatedInfo struct {",
+    "type gatedInfo struct {\n source string",
+)
+edit(
+    "cmd/merged/train_prepare.go",
+    "own, err := ownCommitsOf(realWt)",
+    """source:=gitHead(realWt)
+ if source==nil{return nil,errors.New("워커 HEAD 확인 실패")}
+ own, err := ownCommitsOf(realWt)""",
+)
+edit(
+    "cmd/merged/train_prepare.go",
+    "isolated: true, tempRoot:",
+    "source:*source, isolated: true, tempRoot:",
+)
+edit(
+    "cmd/merged/train_gates.go",
+    "&gatedInfo{qname:",
+    "&gatedInfo{source:j.source,qname:",
+)
+block(
+    "cmd/merged/daemon.go",
+    "if gi.isolated {",
+    "if err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\td.job",
+    """if !gi.isolated||gi.head==nil||gi.source==""{return fmt.Errorf("격리된 게이트 결과 필요")}
+ if gitIn(MAIN,"status","--porcelain","--untracked-files=no").stdout!="" {return nil}
+ delete(d.gated,first.tid)
+ argv:=[]string{os.Getenv("LOAFER_Q"),"--queue",first.qname,"done",first.tid,"--result","로컬 병합 main "+*gi.head}
+ logMsg("로컬 병합 시작 %s (%s)",first.tid,first.qname)
+ proc,out,path,offset,err:=d.spawn(argv,first.tid,map[string]string{"LOAFER_BASE":gi.base,"LOAFER_SOURCE":gi.source,"LOAFER_HEAD":*gi.head})
+ """,
+)
+m = "cmd/merged/merge_job.go"
+edit(
+    m,
+    'qpath := filepath.Join(MAIN, "tools", "queue", "q")',
+    'qpath := os.Getenv("LOAFER_Q")',
+)
+block(m, "outcome := syncChangelog()", "d.autoUnblockOnMerge", "")
+block(m, 'prText := "None"', 'shaText := "None"', "")
+edit(m, 'fmt.Sprintf("PR #%s main %s", prText, shaText)', '"로컬 main "+shaText')
+edit(m, "wt.sh pr", "로컬 병합")
+edit(
+    m,
+    'logMsg("재게이트 필요',
+    'd.invalidateDescendants(j.tid);delete(d.prepared,j.tid);cleanupTempAndRef(j.tid);logMsg("재게이트 필요',
+)
+block(
+    m,
+    "func cleanupTask(",
+    "func (d *Daemon) pruneState",
+    """func cleanupTask(qname string,t *task) bool {
+ if !strings.HasPrefix(resultString(t),"로컬 병합 main "){return true}
+ tid:=t.id
+ wt:=filepath.Join(WT_ROOT,tid)
+ source:=gitIn(MAIN,"rev-parse","refs/loafer/submitted/"+tid)
+ if source.rc!=0{return false}
+ expected:=strings.TrimSpace(source.stdout)
+ if dirExists(wt){
+  if head:=gitHead(wt);head==nil||*head!=expected{return false}
+  if gitIn(MAIN,"worktree","remove",wt).rc!=0{return false}
+ }
+ if gitIn(MAIN,"update-ref","-d","refs/heads/wt/"+tid,expected).rc!=0{return false}
+ return qcall("--queue",qname,"edit",tid,"--set","cleaned="+time.Now().Format("2006-01-02"))
+}
+""",
+)
+Path("cmd/merged/changelog.go").unlink()
+edit(
+    "cmd/dispatchd/daemon.go",
+    "if isPaused(d.cfg.PausedFile) {",
+    """if b,err:=os.ReadFile(filepath.Join(d.cfg.LocksDir,"loafer.limit"));err==nil{
+ var n int
+ if _,err:=fmt.Sscan(string(b),&n);err==nil&&n>0&&n<=64{d.cfg.MaxWorkers=n}
+ }
+ if isPaused(d.cfg.PausedFile) {""",
+)
+# Do not add triage jobs on machines previously running the work-only dispatcher.
+edit(
+    "cmd/dispatchd/daemon.go",
+    "triageCap := triageLimit",
+    'if os.Getenv("LOAFER_TRIAGE")=="off" {d.persistState();return}\n triageCap := triageLimit',
+)
+edit(
+    "cmd/dispatchd/prompt.go",
+    "return injectAgentRole(mainRepo, agent, b.String())",
+    """b.WriteString("\\n로컬 병합 전용입니다. push와 GitHub PR을 사용하지 말고 q submit에서 끝내세요.\\n")
+ return injectAgentRole(mainRepo, agent, b.String())""",
+)
+edit(
+    "cmd/boardd/server.go",
+    'b, err := os.ReadFile(filepath.Join(sv.env.Here, "board.html"))',
+    """if r.URL.Query().Get("legacy")!="1" && os.Getenv("LOAFER_BOARD")!="" {
+  dest:=os.Getenv("LOAFER_BOARD")
+  if r.Host==os.Getenv("LOAFER_TAILNET_HOST") && os.Getenv("LOAFER_TAILNET_BOARD")!=""{dest=os.Getenv("LOAFER_TAILNET_BOARD")}
+  http.Redirect(w,r,dest,http.StatusTemporaryRedirect);return
+ }
+ b, err := os.ReadFile(filepath.Join(sv.env.Here, "board.html"))""",
+)
+wt = "wt.sh"
+shutil.copy("integration/wt.sh", wt)
+edit(
+    wt,
+    'HERE="$(cd "$(dirname "$0")" && pwd)"',
+    'HERE="${ROCHE_MAIN_REPO:?}/tools/integration"',
+)
+edit(
+    wt,
+    'git -C "$MAIN" fetch -q origin main || die 2 "fetch origin main 실패(네트워크?). 낡은 기준으로 만들지 않는다"',
+    'git -C "$MAIN" rev-parse --verify refs/heads/main >/dev/null || exit 2',
+)
+edit(
+    wt,
+    'case "$cmd" in',
+    """case "$cmd" in
+  new|path|train-gate|pr) ;;
+  *) echo "Loafer: new, train-gate, pr(로컬 제출) 전용" >&2;exit 2 ;;
+esac
+case "$cmd" in""",
+)
+edit(wt, "origin/main", "refs/heads/main")
+block(
+    wt,
+    "  pr)\n",
+    "  bundle)\n",
+    """  pr)
+    exec "${LOAFER_Q:?}" submit "${1:-}"
+    ;;
+""",
+)
+out = root / "bin"
+out.mkdir()
+sp.run(["gofmt", "-w", "cmd", "internal"], check=True)
+sp.run(
+    [
+        "go",
+        "build",
+        "-buildvcs=false",
+        "-o",
+        out,
+        "./cmd/q",
+        "./cmd/merged",
+        "./cmd/boardd",
+        "./cmd/dispatchd",
+    ],
+    check=True,
+)
+shutil.copy(wt, out / "wt.sh")
+print(root)

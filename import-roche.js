@@ -25,13 +25,15 @@ const graph = await fetch("http://127.0.0.1:8765/api/graph").then((r) => {
   return r.json();
 });
 const db = new DatabaseSync(".loafer-roche.db");
-db.exec(`PRAGMA foreign_keys=ON;BEGIN IMMEDIATE;
+db.exec(`PRAGMA foreign_keys=ON;PRAGMA busy_timeout=5000;BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS snapshot(at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS queues(name TEXT PRIMARY KEY,label TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY,code TEXT UNIQUE NOT NULL,queue TEXT REFERENCES queues,title TEXT,status TEXT,stage TEXT,priority INTEGER,agent TEXT,brief TEXT,note TEXT,result TEXT,blocked TEXT,canceled TEXT,archNote TEXT,mergeCondition TEXT,decisionRef TEXT,worktree TEXT);
 CREATE TABLE IF NOT EXISTS paths(ticket INTEGER REFERENCES items,path TEXT,PRIMARY KEY(ticket,path));
 CREATE TABLE IF NOT EXISTS edges(ticket INTEGER REFERENCES items,target INTEGER REFERENCES items,kind TEXT,PRIMARY KEY(ticket,target,kind));
 CREATE TABLE IF NOT EXISTS unresolved(ticket INTEGER REFERENCES items,code TEXT,kind TEXT,PRIMARY KEY(ticket,code,kind));
+CREATE TABLE IF NOT EXISTS ticket_keys(code TEXT PRIMARY KEY,number INTEGER UNIQUE NOT NULL);
+INSERT OR IGNORE INTO ticket_keys SELECT code,id FROM items;
 DELETE FROM unresolved;DELETE FROM edges; DELETE FROM paths; DELETE FROM items; DELETE FROM queues; DELETE FROM snapshot;`);
 db.exec(
   "CREATE TABLE IF NOT EXISTS timings(tool TEXT,stage TEXT,n INTEGER,last REAL,median REAL,p90 REAL,PRIMARY KEY(tool,stage)); DELETE FROM timings",
@@ -124,7 +126,20 @@ if (sp?.sections?.length)
   );
 console.log(directives.entries.length, "decisions", sp?.sections?.length, "sections");
 const tasks = queues.flatMap((q) => q.items);
-const ids = new Map(tasks.map((t, i) => [t.id, i + 1]));
+const ids = new Map(
+  db
+    .prepare("SELECT code,number FROM ticket_keys")
+    .all()
+    .map((k) => [k.code, k.number]),
+);
+let next = Math.max(0, ...ids.values());
+const allocate = db.prepare("INSERT INTO ticket_keys VALUES(?,?)");
+for (const t of tasks)
+  if (!ids.has(t.id)) {
+    ids.set(t.id, ++next);
+    allocate.run(t.id, next);
+  }
+const byCode = new Map(tasks.map((t) => [t.id, t]));
 const missing = new Set();
 const unresolved = db.prepare("INSERT OR IGNORE INTO unresolved VALUES(?,?,?)");
 const expectedEdges = new Set();
@@ -167,7 +182,7 @@ for (const t of tasks) {
     for (const ref of [refs || []].flat()) {
       const code = ref.id || ref;
       expectedEdges.add(JSON.stringify([t.id, code, kind]));
-      if (ids.has(code)) edge.run(ids.get(t.id), ids.get(code), kind);
+      if (byCode.has(code)) edge.run(ids.get(t.id), ids.get(code), kind);
       else {
         missing.add(code);
         unresolved.run(ids.get(t.id), String(code), kind);
@@ -179,7 +194,7 @@ db.prepare("INSERT INTO snapshot VALUES(?)").run(Date.now());
 const items = db.prepare("SELECT id,code,status FROM items").all();
 if (
   items.length !== tasks.length ||
-  items.some((i) => tasks[i.id - 1].id !== i.code || tasks[i.id - 1].status !== i.status)
+  items.some((i) => ids.get(i.code) !== i.id || byCode.get(i.code)?.status !== i.status)
 )
   throw Error("티켓 검증 실패");
 const links = db

@@ -1,0 +1,19 @@
+#!/bin/bash
+set -eu
+profile=$(cd "$(dirname "$0")" && pwd)
+export ROCHE_MAIN_REPO="${ROCHE_MAIN_REPO:-$(cat "$profile/repo")}"
+export ROCHE_WT_ROOT="${ROCHE_WT_ROOT:-$ROCHE_MAIN_REPO-wt}"
+export Q_REPO_ROOT="${Q_REPO_ROOT:-$ROCHE_MAIN_REPO}"
+export Q_QUEUE_DIR="${Q_QUEUE_DIR:-$profile/queue}"
+export LOAFER_Q="$profile/current/bin/q"
+export Q_WT_SH="$profile/current/bin/wt.sh"
+export ROCHE_DISPATCH_Q="$LOAFER_Q" ROCHE_DISPATCH_WT="$Q_WT_SH" ROCHE_DAEMON_WT="$Q_WT_SH"
+export ROCHE_MQ_PARALLEL="${ROCHE_MQ_PARALLEL:-2}" ROCHE_PMG_REMOTE="${ROCHE_PMG_REMOTE:-1}"
+export ROCHE_DISPATCH_MAX="${ROCHE_DISPATCH_MAX:-12}" LOAFER_TRIAGE=off
+case "$1" in
+  q|dispatchd|merged|boardd|wt.sh) name=$1;shift;exec "$profile/current/bin/$name" "$@" ;;
+  limit) [[ "${2:-}" =~ ^[1-9][0-9]?$ ]] && (( $2 <= 64 )) || exit 2
+    printf '%s\n' "$2" > "$ROCHE_WT_ROOT/_locks/loafer.limit.$$"
+    mv "$ROCHE_WT_ROOT/_locks/loafer.limit.$$" "$ROCHE_WT_ROOT/_locks/loafer.limit" ;;
+  *) echo "사용법: profile.sh q|dispatchd|merged|boardd|wt.sh|limit ..." >&2;exit 2 ;;
+esac

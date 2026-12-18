@@ -107,6 +107,17 @@ const blank = {
   paths: "",
   auto: true,
 };
+const scrollTimers = new WeakMap<HTMLElement, number>();
+function showScrollbar({ target }: React.UIEvent<HTMLDivElement>) {
+  if (!(target instanceof HTMLElement) || !target.matches(".board, .lane-scroll")) return;
+  window.clearTimeout(scrollTimers.get(target));
+  target.classList.add("is-scrolling");
+  scrollTimers.set(
+    target,
+    window.setTimeout(() => target.classList.remove("is-scrolling"), 800),
+  );
+}
+
 function App() {
   const { b, live, hasRoche } = useBoard();
   const [detail, inspect] = useState<number>();
@@ -319,6 +330,8 @@ function App() {
       : 0;
     const preview = t.result || t.brief || t.note || t.quote;
     const files = t.writePaths || t.paths.split(", ").filter(Boolean);
+    const path = Array.from(files[0] || "");
+    const middle = Math.ceil(path.length / 2);
     const owner = t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정");
     const rank = t.priority ?? 9;
     const more = (n: number) => (n > 1 ? <em className="more">+{n - 1}</em> : null);
@@ -343,7 +356,6 @@ function App() {
         <b>{t.title}</b>
         {preview && <div className="excerpt">{preview}</div>}
         <div className="ticket-meta">
-          <footer>{t.area}</footer>
           {t.kind === "결정" && (
             <small>
               <Vote />
@@ -351,9 +363,14 @@ function App() {
             </small>
           )}
           {t.paths && (
-            <small title={t.paths}>
+            <small className="path-row" title={t.paths}>
               <Folder />
-              <em className="first-path">{files[0]}</em>
+              <em className="first-path">
+                <span>{path.slice(0, middle).join("")}</span>
+                <span>
+                  <bdi dir="ltr">{path.slice(middle).join("")}</bdi>
+                </span>
+              </em>
               {more(files.length)}
             </small>
           )}
@@ -465,25 +482,32 @@ function App() {
           )}
         </h3>
         <small className="hint">{hints[s]}</small>
-        {s === "merging"
-          ? [true, false].map((pinned) => {
-              const subset = shown.filter((t) => (t.gate ? pinned : !pinned));
-              return subset.length ? (
-                <div key={String(pinned)}>
-                  <small className="hint">
-                    {pinned ? "검증 진행 · 통과" : "순서 대기"} {subset.length}
-                  </small>
-                  {subset.map(card)}
-                </div>
-              ) : null;
-            })
-          : shown.map(card)}
-        {shown.length < rows.length && (
-          <button onClick={() => expandColumn([...more, s])}>
-            {rows.length - shown.length}건 더 보기
-          </button>
-        )}
-        {!rows.length && <div className="empty">티켓 없음</div>}
+        <div
+          className="lane-scroll"
+          role="region"
+          aria-label={labels[s as keyof typeof labels] + " 티켓"}
+          tabIndex={0}
+        >
+          {s === "merging"
+            ? [true, false].map((pinned) => {
+                const subset = shown.filter((t) => (t.gate ? pinned : !pinned));
+                return subset.length ? (
+                  <div key={String(pinned)}>
+                    <small className="hint">
+                      {pinned ? "검증 진행 · 통과" : "순서 대기"} {subset.length}
+                    </small>
+                    {subset.map(card)}
+                  </div>
+                ) : null;
+              })
+            : shown.map(card)}
+          {shown.length < rows.length && (
+            <button onClick={() => expandColumn([...more, s])}>
+              {rows.length - shown.length}건 더 보기
+            </button>
+          )}
+          {!rows.length && <div className="empty">티켓 없음</div>}
+        </div>
       </section>
     );
   }
@@ -707,6 +731,22 @@ function App() {
           )}
           {readOnly ? (
             <small>
+              {imported && (
+                <a
+                  className="roche-controls"
+                  href={
+                    new URL(
+                      "/?legacy=1",
+                      location.protocol +
+                        "//" +
+                        location.hostname +
+                        (location.hostname.endsWith(".ts.net") ? ":8443" : ":8765"),
+                    ).href
+                  }
+                >
+                  Roche 운영 패널 ↗
+                </a>
+              )}{" "}
               읽기 전용 {b.importedAt && new Date(b.importedAt).toLocaleString("ko-KR")}
             </small>
           ) : (
@@ -921,7 +961,11 @@ function App() {
             ))}
           </aside>
         )}
-        {v >= 3 && <div className="board">{columnOrder.map(column)}</div>}
+        {v >= 3 && (
+          <div className="board" onScrollCapture={showScrollbar}>
+            {columnOrder.map(column)}
+          </div>
+        )}
         {v !== 1 && !list.length && <p>일치하는 티켓이 없습니다.</p>}
       </main>
       {selected && (

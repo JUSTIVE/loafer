@@ -1008,7 +1008,7 @@ button:disabled {
   }
   .board h3 button,
   .board-controls button,
-  .board section > button {
+  .board .lane-scroll > button {
     min-height: 44px;
     min-width: 44px;
   }
@@ -1071,8 +1071,31 @@ dialog details {
   height: 13px;
   flex: none;
 }
-.owner em,
+.ticket .ticket-meta .path-row {
+  flex: 0 0 100%;
+  flex-wrap: nowrap;
+  min-width: 0;
+  white-space: nowrap;
+}
+.path-row svg {
+  flex: none;
+}
 .first-path {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.first-path > span {
+  min-width: 0;
+  overflow: hidden;
+}
+.first-path > span:last-child {
+  direction: rtl;
+  text-align: left;
+  flex-shrink: 0.65;
+}
+.owner em,
+.first-path > span:first-child {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1257,7 +1280,7 @@ dialog details {
   font-weight: 650;
   border-radius: 5px;
 }
-.board > section > .hint {
+.board .lane-scroll > .hint {
   padding: 0 5px 9px;
   margin: 0 0 7px;
   border-bottom: 1px solid light-dark(#dce1e9, var(--night-line));
@@ -1823,4 +1846,57 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   .graph-pane {
     height: 60dvh;
   }
+}
+main:has(> .board) {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 6px;
+}
+main > .board {
+  flex: 1;
+  min-height: 200px;
+  grid-template-rows: minmax(0, 1fr);
+  padding-bottom: 5px;
+}
+.board > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.lane-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  padding: 2px;
+}
+@media (max-width: 900px) {
+  body:has(main > .board) #root {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  main:has(> .board) {
+    height: auto;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+.roche-controls {
+  color: inherit;
+  margin-right: 8px;
+  text-underline-offset: 3px;
+}
+
+.board,
+.lane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.board.is-scrolling,
+.lane-scroll.is-scrolling {
+  scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent;
 }
