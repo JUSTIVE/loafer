@@ -371,26 +371,6 @@ function App() {
               {uid(t.id!)} · {t.scopes || "common"}
             </small>
           )}
-          {t.paths && (
-            <small
-              className="path-row"
-              title={`잠금 경로 ${files.length}개 · ${t.paths}`}
-              style={
-                {
-                  "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, files.length)))}%`,
-                } as React.CSSProperties
-              }
-            >
-              <FolderLock />
-              <em className="first-path">
-                <span>{path.slice(0, middle).join("")}</span>
-                <span>
-                  <bdi dir="ltr">{path.slice(middle).join("")}</bdi>
-                </span>
-              </em>
-              {more(files.length)}
-            </small>
-          )}
           {deps.length > 0 && (
             <small className="relation" title={deps.map((x) => x.title).join(", ")}>
               <GitFork />
@@ -427,6 +407,26 @@ function App() {
               <Clock3 />
               {elapsed < 1 ? "1분 미만" : elapsed + "분"}
               {t.mergedAt ? " 소요" : " 경과"}
+            </small>
+          )}
+          {t.paths && (
+            <small
+              className="path-row"
+              title={`잠금 경로 ${files.length}개 · ${t.paths}`}
+              style={
+                {
+                  "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, files.length)))}%`,
+                } as React.CSSProperties
+              }
+            >
+              <FolderLock />
+              <em className="first-path">
+                <span>{path.slice(0, middle).join("")}</span>
+                <span>
+                  <bdi dir="ltr">{path.slice(middle).join("")}</bdi>
+                </span>
+              </em>
+              {more(files.length)}
             </small>
           )}
         </div>
