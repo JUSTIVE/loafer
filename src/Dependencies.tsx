@@ -136,7 +136,7 @@ export function Dependencies({
         <div className="graph-key">
           <strong>의존 그래프 · {nodes.length}건</strong>
           <span>선행 → 후속</span>
-          <span>파일 대기</span>
+          <span>잠금 대기</span>
         </div>
         <div className="graph-scroll">
           {!nodes.length ? (

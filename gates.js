@@ -1,3 +1,5 @@
+import { inspectChanges } from "./function-locks.js";
+import { splitScopes } from "./scopes.js";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -119,12 +121,7 @@ export function prepare(t, base, head, policy) {
   const files = git("diff", "--no-renames", "--name-only", "-z", base, commit)
     .split("\0")
     .filter(Boolean);
-  const allowed = t.paths
-    .split(",")
-    .map((p) => p.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
-  if (!files.length || files.some((f) => !allowed.some((p) => f === p || f.startsWith(p + "/"))))
-    throw Error("빈 변경 또는 허용 경로 밖의 변경");
+  inspectChanges(process.cwd(), base, commit, splitScopes(t.paths));
   const steps = selectSteps(policy.steps, files);
   const key = createHash("sha256")
     .update(JSON.stringify([tree, git("rev-parse", base + "^{tree}"), steps]))

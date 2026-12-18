@@ -1,3 +1,4 @@
+import { overlaps, splitScopes } from "./scopes.js";
 export const labels = {
   queued: "대기",
   arch: "검토 대기",
@@ -17,20 +18,14 @@ export function reason(t, list) {
   return conflicts.length ? "경로 중복 " + conflicts.map((id) => "#" + id).join(", ") : "";
 }
 export function fileDependencies(t, list) {
-  const paths = (x) =>
-    x.paths
-      .split(",")
-      .map((p) => p.trim().replace(/\/+$/, ""))
-      .filter(Boolean);
+  const paths = splitScopes(t.paths);
   const clash = list.filter(
     (x) =>
       x.id !== t.id &&
       ["running", "merging"].includes(x.status) &&
-      (!paths(t).length ||
-        !paths(x).length ||
-        paths(x).some((a) =>
-          paths(t).some((b) => (a + "/").startsWith(b + "/") || (b + "/").startsWith(a + "/")),
-        )),
+      (!paths.length ||
+        !x.paths.trim() ||
+        splitScopes(x.paths).some((a) => paths.some((b) => overlaps(a, b)))),
   );
   return clash.map((x) => x.id);
 }

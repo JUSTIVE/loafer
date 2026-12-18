@@ -411,7 +411,7 @@ function App() {
           {t.paths && (
             <small
               className="path-row"
-              title={`잠금 경로 ${files.length}개 · ${t.paths}`}
+              title={`잠금 범위 ${files.length}개 · ${t.paths}`}
               style={
                 {
                   "--lock-tint": `${10 + Math.min(18, 4 * Math.log2(Math.max(1, files.length)))}%`,
@@ -431,7 +431,7 @@ function App() {
         </div>
         {s === "blocked" && !!t.fileDeps?.length && (
           <aside title={t.fileDeps.map((id) => byId.get(id)?.code || "#" + id).join(", ")}>
-            파일 대기{" "}
+            잠금 대기{" "}
             <TicketRef
               ticket={byId.get(t.fileDeps[0])}
               code={byId.get(t.fileDeps[0])?.code || "#" + t.fileDeps[0]}
@@ -1112,7 +1112,8 @@ function App() {
                         </label>
                       ))}
                   </details>
-                  {edit.kind === "작업" && field("paths", "작업 경로 (쉼표로 구분)")}
+                  {edit.kind === "작업" &&
+                    field("paths", "작업 범위 (파일:함수 또는 파일, 쉼표로 구분)")}
                   {edit.kind === "작업" && (
                     <label>
                       <input

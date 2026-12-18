@@ -1,4 +1,6 @@
-import { execFile } from "node:child_process";
+import { inspectChanges } from "./function-locks.js";
+import { splitScopes } from "./scopes.js";
+import { execFile, execFileSync } from "node:child_process";
 import { read, update } from "./store.js";
 import { fileDependencies, state } from "./model.js";
 import { createWriteStream } from "node:fs";
@@ -72,6 +74,17 @@ export function dispatch() {
         try {
           const { localBranch, head, worktree } = JSON.parse(out);
           if (!/^loafer\/[a-zA-Z0-9_-]+$/.test(localBranch) || !worktree || !head) throw Error();
+          if (process.env.LOAFER_WORKER === resolve("worker.js")) {
+            if (!/^[a-f0-9]{40,64}$/.test(head)) throw Error("커밋 정보 오류");
+            const base = execFileSync(
+              "git",
+              ["merge-base", "refs/heads/" + (process.env.BASE_BRANCH || "main"), head],
+              { encoding: "utf8" },
+            ).trim();
+            result.paths = inspectChanges(process.cwd(), base, head, splitScopes(t.paths), {
+              infer: true,
+            }).join(", ");
+          }
           patch(t.id, { ...result, localBranch, head, worktree });
         } catch {
           block(t.id, "워커 결과 형식 오류");

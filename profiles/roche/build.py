@@ -63,12 +63,36 @@ for p in root.rglob("*_test.go"):
     )
 edit("go.mod", "module roche/tools", "module loafer/roche")
 edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"')
+shutil.copy(here / "scopes.go", "internal/queue/loafer_scopes.go")
+shutil.copy(here / "scopes_test.go", "internal/queue/loafer_scopes_test.go")
+shutil.copy(here / "functions.go", "cmd/q/loafer_functions.go")
+edit(
+    "internal/queue/glob.go",
+    "func PatternsOverlap(a, b string) bool {",
+    """func PatternsOverlap(a, b string) bool {
+ a,an:=Scope(a)
+ b,bn:=Scope(b)
+ if an!="" && bn!="" && an!=bn{return false}""",
+)
+edit(
+    "internal/queue/glob.go",
+    "func MatchPath(path, pattern string) bool {",
+    """func MatchPath(path, pattern string) bool {
+ path,_=Scope(path)
+ pattern,_=Scope(pattern)""",
+)
+edit(
+    "cmd/q/submit.go",
+    "files, narrowed := narrowSubmitWrites(ds.repoRoot, branch)",
+    """files, narrowed := narrowSubmitWrites(ds.repoRoot, branch)
+ files,narrowed=submittedScopes(ds.repoRoot,branch,oldWrites,files,narrowed)""",
+)
 shutil.copy(here / "local.go", "cmd/q/loafer_local.go")
 edit(
     "cmd/q/write_run_edit.go",
     'case "done":',
     """case "done":
- if os.Getenv("LOAFER_HEAD")!="" { landVerified(ds.repoRoot,id,string(t.Status),queue.AsString(t.Get("branch"))) }""",
+ if os.Getenv("LOAFER_HEAD")!="" { landVerified(ds.repoRoot,id,string(t.Status),queue.AsString(t.Get("branch")),t.Writes) }""",
 )
 edit("cmd/q/write_run_edit.go", '"loafer/roche/internal/queuestore"', "")
 edit("cmd/q/write_run_edit.go", "root := queuestore.RepoRoot()", "")
@@ -175,7 +199,7 @@ edit(
 edit(
     "cmd/dispatchd/prompt.go",
     "return injectAgentRole(mainRepo, agent, b.String())",
-    """b.WriteString("\\n로컬 병합 전용입니다. push와 GitHub PR을 사용하지 말고 q submit에서 끝내세요.\\n")
+    """b.WriteString("\\n쓰기 범위의 파일:함수 또는 파일:클래스.메서드는 해당 본문만 변경할 수 있습니다. 시그니처나 공통 영역을 변경해야 하면 block으로 보고하세요. 로컬 병합 전용입니다. push와 GitHub PR을 사용하지 말고 q submit에서 끝내세요.\\n")
  return injectAgentRole(mainRepo, agent, b.String())""",
 )
 edit(
@@ -221,6 +245,19 @@ block(
 )
 out = root / "bin"
 out.mkdir()
+sp.run(
+    [
+        "bun",
+        "build",
+        here / "functions.js",
+        "--target=node",
+        "--format=cjs",
+        "--outfile",
+        out / "functions.cjs",
+    ],
+    check=True,
+    stdout=sys.stderr,
+)
 sp.run(["gofmt", "-w", "cmd", "internal"], check=True)
 sp.run(
     [

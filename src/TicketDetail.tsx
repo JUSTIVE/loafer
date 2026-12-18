@@ -73,9 +73,9 @@ export function TicketDetail({
     ["막힌 이유", t.error || t.blockedOn],
     ["취소 사유", t.canceledOn],
     ["선행 티켓", ids(t.deps)],
-    ["파일 대기", ids(t.fileDeps)],
+    ["잠금 대기", ids(t.fileDeps)],
     ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
-    ["쓰기 경로", (t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
+    ["쓰기 범위", (t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
     ["담당", t.agent || (t.startedAt ? "Codex" : "")],
     ["로컬 브랜치", t.localBranch],
     ["병합 커밋", t.mergeCommit],
@@ -173,7 +173,7 @@ export function TicketDetail({
             <div key={name}>
               <dt>{name}</dt>
               <dd>
-                {name === "병합 커밋" || name === "쓰기 경로" || name === "작업 트리"
+                {name === "병합 커밋" || name === "쓰기 범위" || name === "작업 트리"
                   ? value
                   : rich(String(value))}
               </dd>

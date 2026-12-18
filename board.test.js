@@ -403,3 +403,61 @@ test("GraphQL restricts host, result and reason to their respective variants", a
     assert.match(response.errors?.[0].message, /Cannot query field/);
   }
 });
+
+import { changedScopes, inspectChanges } from "./function-locks.js";
+import { fileDependencies } from "./model.js";
+test("function locks separate sibling methods but respect enclosing locks", () => {
+  const pending = { id: 1, paths: "src/a.ts:Cart.add" };
+  const blockers = [
+    "src/a.ts:Cart.add",
+    "src/a.ts:Cart.clear",
+    "src/a.ts",
+    "src/",
+    "src/b.ts:Cart.add",
+    "src/a.ts:Other.add",
+    "src/a.ts:*",
+  ].map((paths, i) => ({ paths, id: i + 2, status: "running" }));
+  assert.deepEqual(fileDependencies(pending, blockers), [2, 4, 5, 8]);
+  assert.deepEqual(
+    fileDependencies({ ...pending, paths: "src/a.ts" }, blockers),
+    [2, 3, 4, 5, 7, 8],
+  );
+});
+test("AST fingerprints narrow body edits only, including multiple TSX functions", () => {
+  const file = "src/ui.tsx";
+  const source = "function a(){return 0}\nconst b=()=> <div/>;\nclass C { draw(){ return 2 } }";
+  const next = source.replace("0", "1").replace("div", "span").replace("2", "3");
+  assert.deepEqual(changedScopes(file, source, next), [file + ":a", file + ":b", file + ":C.draw"]);
+  for (const after of [
+    next + "\nconst shared = true;",
+    next.replace("a()", "a(x:number)"),
+    next + "{",
+    next.replace("draw", "render"),
+  ]) {
+    assert.deepEqual(changedScopes(file, source, after), [file]);
+  }
+});
+test("Git scope verification rejects sibling and file-wide edits", () => {
+  const cwd = mkdtempSync(resolve(".loafer-test-"));
+  const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  try {
+    git("init", "-q");
+    const source = "function a(){return 1}\nfunction b(){return 2}";
+    const tree = (text) => {
+      writeFileSync(resolve(cwd, "a.ts"), text);
+      git("add", "a.ts");
+      return git("write-tree");
+    };
+    const base = tree(source),
+      next = tree(source.replace("2", "3"));
+    assert.deepEqual(inspectChanges(cwd, base, next, ["a.ts"], { infer: true }), ["a.ts:b"]);
+    assert.deepEqual(inspectChanges(cwd, base, next, ["a.ts:b"]), ["a.ts:b"]);
+    assert.throws(() => inspectChanges(cwd, base, next, ["a.ts:a"]), /함수/);
+    assert.throws(
+      () => inspectChanges(cwd, base, tree(source + "\nexport {}"), ["a.ts:b"]),
+      /함수/,
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

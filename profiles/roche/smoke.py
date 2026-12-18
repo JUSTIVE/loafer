@@ -35,7 +35,9 @@ with tempfile.TemporaryDirectory() as tmp:
     prof.mkdir(parents=True)
     for name in ("engineer", "web", "full"):
         (prof / (name + ".txt")).write_text("/*\n")
-    git("add", "tools")
+    shared = "export function first() { return 0 }\n\n// separate hunks\n\nexport function second() { return 0 }\n"
+    (main / "shared.ts").write_text(shared)
+    git("add", "tools", "shared.ts")
     git("commit", "-qm", "initial")
     tasks = []
     for i in [1, 2]:
@@ -43,7 +45,11 @@ with tempfile.TemporaryDirectory() as tmp:
         path = wt / code
         git("worktree", "add", "-q", "-b", "wt/" + code, str(path))
         (path / code).write_text(code)
-        git("add", code, cwd=path)
+        name = "first" if i == 1 else "second"
+        (path / "shared.ts").write_text(
+            shared.replace(name + "() { return 0", name + "() { return " + str(i))
+        )
+        git("add", code, "shared.ts", cwd=path)
         git("commit", "-qm", code, cwd=path)
         tasks.append(
             dict(
@@ -52,12 +58,24 @@ with tempfile.TemporaryDirectory() as tmp:
                 priority=1,
                 status="running",
                 branch="wt/" + code,
-                writes=[code],
+                writes=[code, "shared.ts:first" if i == 1 else "shared.ts"],
                 depends_on=[],
                 decision_ref="U-0001",
             )
         )
     file = queue / "tooling.json"
+
+    def ready_count(second):
+        copies = [
+            dict(t, status="queued", writes=["shared.ts:" + name])
+            for t, name in zip(tasks, ["first", second])
+        ]
+        file.write_text(json.dumps(dict(tasks=copies, limit=2)))
+        result = sp.check_output([bin / "q", "ready"], cwd=main, env=env, text=True)
+        return sum(t["id"] in result for t in tasks)
+
+    assert ready_count("second") == 2
+    assert ready_count("first") == 1
     file.write_text(json.dumps(dict(tasks=tasks)))
     (home / "gate").write_text("""set -eu
 test "$1" = train-gate
@@ -70,6 +88,17 @@ else
  git rev-parse HEAD
 fi
 """)
+    bad = json.loads(file.read_text())
+    bad["tasks"][0]["writes"] = [tasks[0]["id"], "shared.ts:second"]
+    file.write_text(json.dumps(bad))
+    rejected = sp.run(
+        [bin / "q", "submit", tasks[0]["id"]], cwd=main, env=env, capture_output=True
+    )
+    assert (
+        rejected.returncode != 0
+        and json.loads(file.read_text())["tasks"][0]["status"] == "running"
+    ), rejected
+    file.write_text(json.dumps(dict(tasks=tasks)))
     for t in tasks:
         sp.run(
             [bin / "q", "submit", t["id"]],
@@ -78,12 +107,17 @@ fi
             check=True,
             stdout=sp.DEVNULL,
         )
+    for t, fn in zip(json.loads(file.read_text())["tasks"], ["first", "second"]):
+        assert "shared.ts:" + fn in t["writes"], t
     try:
         sp.run(
             [bin / "merged", "run", "--once"], cwd=main, env=env, check=True, timeout=30
         )
         assert all(t["status"] == "done" for t in json.loads(file.read_text())["tasks"])
         assert all((main / t["id"]).is_file() for t in tasks)
+        assert all(
+            "return " + str(i) in (main / "shared.ts").read_text() for i in [1, 2]
+        )
         assert set((home / "slots").read_text().split()) == {"1", "2"}
         assert not git("remote")
         print(

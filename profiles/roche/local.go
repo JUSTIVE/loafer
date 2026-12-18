@@ -10,7 +10,7 @@ import (
 )
 
 // Called inside q's exclusive queue lock, before the done transition.
-func landVerified(repo, id, status, branch string) {
+func landVerified(repo, id, status, branch string, writes []string) {
 	base, head, source := os.Getenv("LOAFER_BASE"), os.Getenv("LOAFER_HEAD"), os.Getenv("LOAFER_SOURCE")
 	valid := regexp.MustCompile("^[0-9a-f]{40}$")
 	if status != "merging" || !valid.MatchString(base) || !valid.MatchString(head) || !valid.MatchString(source) || base == head || branch != "wt/"+id || !regexp.MustCompile("^[A-Z]+-[0-9]+$").MatchString(id) {
@@ -35,6 +35,15 @@ func landVerified(repo, id, status, branch string) {
 		os.Exit(4)
 	}
 	git(repo, "merge-base", "--is-ancestor", base, head)
+	for _, w := range writes {
+		if strings.Contains(w, ":") {
+			if _, err := functionChanges(repo, base, head, writes); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(4)
+			}
+			break
+		}
+	}
 	git(repo, "update-ref", "refs/loafer/submitted/"+id, source)
 	git(repo, "merge", "--ff-only", "--no-edit", head)
 	if git(repo, "rev-parse", "HEAD") != head {
