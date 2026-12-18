@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+
+profile=$(cd "$(dirname "$0")" && pwd)
+repo=${ROCHE_MAIN_REPO:?}
+queue=${Q_QUEUE_DIR:?}
+logs=${ROCHE_WT_ROOT:?}/_logs
+worktree=${DISPATCH_WORKTREE:?}
+prompt=${DISPATCH_PROMPT:?}
+
+case "${DISPATCH_MODE:?}" in
+  work)
+    cwd=$worktree
+    git_dir=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)
+    ;;
+  triage)
+    cwd=$profile/triage-work
+    git_dir=$cwd
+    prompt="저장소 루트는 $repo 입니다. $repo/CLAUDE.md 전문을 먼저 읽으세요. 아래 역할 정의와 로그의 상대 경로는 해당 저장소 기준입니다. tools/queue/q는 $repo/tools/queue/q 절대 경로로 호출하세요. 이 워커는 큐 분류만 담당합니다. 이전 실행기(agy, Codex)의 사용 한도 오류로 끝난 작업은 작업 자체의 막힘이 아니므로 unblock하고, 선행 조건과 작업 트리를 확인하세요.
+
+$prompt"
+    ;;
+  *)
+    printf 'Unknown dispatch mode: %s\n' "$DISPATCH_MODE" >&2
+    exit 2
+    ;;
+esac
+
+role=$(sed -n '1s#^.*\.claude/agents/\([a-z-]*\)\.md.*$#\1#p' <<<"$DISPATCH_PROMPT")
+model=
+if [[ -n "$role" ]]; then
+  model=$(sed -n 's/^model: *//p' "$repo/.claude/agents/$role.md" | head -1)
+fi
+temp_dir=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+printf 'claude-worker: role=%s model=%s mode=%s\n' "${role:-none}" "${model:-sonnet}" "$DISPATCH_MODE"
+
+cd "$cwd"
+exec /usr/bin/sandbox-exec \
+  -D "CWD=$cwd" -D "GIT_DIR=$git_dir" -D "QUEUE=$queue" -D "LOGS=$logs" \
+  -D "CLAUDE_STATE=$HOME/.claude" -D "CLAUDE_JSON=$HOME/.claude.json" -D "TEMP=$temp_dir" \
+  -p '(version 1)
+      (allow default)
+      (deny file-write*)
+      (allow file-write*
+        (subpath (param "CWD"))
+        (subpath (param "GIT_DIR"))
+        (subpath (param "QUEUE"))
+        (subpath (param "LOGS"))
+        (subpath (param "CLAUDE_STATE"))
+        (prefix (param "CLAUDE_JSON"))
+        (subpath (param "TEMP"))
+        (subpath "/private/tmp")
+        (literal "/dev/null"))' \
+  "$HOME/.local/bin/claude" -p --model "${model:-sonnet}" --dangerously-skip-permissions \
+  --setting-sources project,local --strict-mcp-config --no-session-persistence \
+  <<<"$prompt"
