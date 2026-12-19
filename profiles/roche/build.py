@@ -70,6 +70,12 @@ for p in root.rglob("*_test.go"):
     )
 edit("go.mod", "module roche/tools", "module loafer/roche")
 edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"')
+shutil.copy(here / "restore_worker.go", "cmd/q/restore_worker.go")
+edit(
+    "cmd/q/main_run_overlaps.go",
+    'case "doctor":',
+    'case "restore-worker":\nrestoreWorker(p.Arg(1))\ncase "doctor":',
+)
 shutil.copy("cmd/q/ghost_reap_dispatch.go", "cmd/merged/ghost_reap_dispatch.go")
 shutil.copy(here / "ghost_worker_test.go", "cmd/merged/ghost_worker_test.go")
 edit(
