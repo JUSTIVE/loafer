@@ -70,6 +70,18 @@ for p in root.rglob("*_test.go"):
     )
 edit("go.mod", "module roche/tools", "module loafer/roche")
 edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"')
+shutil.copy("cmd/q/ghost_reap_dispatch.go", "cmd/merged/ghost_reap_dispatch.go")
+shutil.copy(here / "ghost_worker_test.go", "cmd/merged/ghost_worker_test.go")
+edit(
+    "cmd/merged/ghost_reap.go",
+    "var running []*task",
+    "liveWorkers := loadLiveDispatchWorkers(WT_ROOT)\nvar running []*task",
+)
+edit(
+    "cmd/merged/ghost_reap.go",
+    'if it.status() == "running" {',
+    'if it.status() == "running" && !liveWorkers[id] {',
+)
 shutil.copy(here / "scopes.go", "internal/queue/loafer_scopes.go")
 shutil.copy(here / "scopes_test.go", "internal/queue/loafer_scopes_test.go")
 shutil.copy(here / "functions.go", "cmd/q/loafer_functions.go")
