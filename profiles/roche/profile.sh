@@ -11,7 +11,7 @@ export ROCHE_DISPATCH_Q="$LOAFER_Q" ROCHE_DISPATCH_WT="$Q_WT_SH" ROCHE_DAEMON_WT
 export ROCHE_MQ_PARALLEL="${ROCHE_MQ_PARALLEL:-2}" ROCHE_PMG_REMOTE="${ROCHE_PMG_REMOTE:-1}"
 export ROCHE_DISPATCH_MAX="${ROCHE_DISPATCH_MAX:-12}"
 if [[ "$1" == dispatchd ]]; then
-  export ROCHE_DISPATCH_CMD="${ROCHE_DISPATCH_CMD:-$profile/codex-worker}"
+  export ROCHE_DISPATCH_CMD="${ROCHE_DISPATCH_CMD:-$profile/supervised-worker}"
   export LOAFER_TRIAGE="${LOAFER_TRIAGE:-on}"
 fi
 case "$1" in

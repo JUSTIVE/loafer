@@ -1,0 +1,206 @@
+#!/bin/bash
+# Opus plans and reviews, DeepSeek implements, this script submits.
+set -uo pipefail
+
+profile=$(cd "$(dirname "$0")" && pwd)
+if [[ "${DISPATCH_MODE:?}" != work || "${DISPATCH_QUEUE:-}" == qa ]]; then
+  exec "$profile/claude-worker"
+fi
+
+repo=${ROCHE_MAIN_REPO:?}
+queue=${Q_QUEUE_DIR:?}
+logs=${ROCHE_WT_ROOT:?}/_logs
+worktree=${DISPATCH_WORKTREE:?}
+id=${DISPATCH_TICKET_ID:?}
+ticket=${DISPATCH_PROMPT:?}
+q=$repo/tools/queue/q
+claude=${ROCHE_CLAUDE_BIN:-$HOME/.local/bin/claude}
+opencode=${ROCHE_OPENCODE_BIN:-$HOME/.bun/bin/opencode}
+opus=${ROCHE_SUPERVISOR_MODEL:-opus}
+deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
+rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
+budget=${ROCHE_SUPERVISE_SECONDS:-13800}
+temp_dir=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+git_dir=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir) || exit 1
+run=$logs/dispatchd/$id.supervise
+mkdir -p "$run"
+cd "$worktree" || exit 1
+
+say() { printf '\n=== %s [%s] %s\n' "$(date +%H:%M:%S)" "$id" "$*"; }
+
+finish() {
+  rm -rf "$run.last"
+  mv "$run" "$run.last"
+  exit "$1"
+}
+
+# Exit 75 tells dispatchd to requeue the ticket and wait; the plan is kept for that retry.
+provider_wait() {
+  say "$1 한도·인증 오류로 대기"
+  exit 75
+}
+
+block() {
+  "$q" block "$id" --on "$1"
+  finish 0
+}
+
+still_running() { [[ "$("$q" show "$id" | sed -n 's/^status: *//p')" == running ]]; }
+
+limit_error() {
+  tail -c 4096 "$1" | tr '[:upper:]' '[:lower:]' |
+    /usr/bin/grep -Eq 'hit your .*limit|usage limit|rate limit|quota|insufficient (balance|credit|funds)|invalid api key|unauthorized|not logged in|please run /login|failed to authenticate|authentication_error|overloaded|model unavailable'
+}
+
+# dispatchd kills only this process, so every step ends itself once the script is gone.
+guarded() {
+  local limit=$1 left=$((budget - SECONDS)) pid rc
+  shift
+  ((left > 60)) || block "감독 워커 시간 예산 초과. 작업은 $worktree 에 남아 있음. 로그 $run.last"
+  ((limit < left)) || limit=$left
+  timeout --kill-after=20 "$limit" "$@" <&0 &
+  pid=$!
+  (while kill -0 $$ 2>/dev/null && kill -0 "$pid" 2>/dev/null; do sleep 2; done; kill -TERM "$pid" 2>/dev/null) >/dev/null 2>&1 </dev/null &
+  wait "$pid"
+  rc=$?
+  return "$rc"
+}
+
+boxed() {
+  local limit=$1 state=$2 extra=$3
+  shift 3
+  guarded "$limit" /usr/bin/sandbox-exec \
+    -D "WORKTREE=$worktree" -D "GIT_DIR=$git_dir" -D "QUEUE=$queue" -D "LOGS=$logs" \
+    -D "GATE_SLOTS=$ROCHE_WT_ROOT/_locks/pmg." -D "STATE=$state" -D "EXTRA=$extra" \
+    -D "OC_STATE=$HOME/.local/state/opencode" -D "TEMP=$temp_dir" \
+    -p '(version 1)
+        (allow default)
+        (deny file-write*)
+        (allow file-write*
+          (subpath (param "WORKTREE"))
+          (subpath (param "GIT_DIR"))
+          (subpath (param "QUEUE"))
+          (subpath (param "LOGS"))
+          (prefix (param "GATE_SLOTS"))
+          (subpath (param "STATE"))
+          (prefix (param "EXTRA"))
+          (subpath (param "OC_STATE"))
+          (subpath (param "TEMP"))
+          (subpath "/private/tmp")
+          (literal "/dev/null"))' "$@"
+}
+
+supervisor() {
+  local out=$1 rc
+  # The sandbox cannot save to the Keychain, so renew an expiring login before entering it.
+  (cd "$profile/triage-work" && "$claude" -p --model haiku --tools "" --setting-sources "" \
+    --strict-mcp-config --no-session-persistence <<<"Reply with OK." >/dev/null) || provider_wait Claude
+  boxed 2400 "$HOME/.claude" "$HOME/.claude.json" \
+    "$claude" -p --model "$opus" --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
+    --setting-sources project,local --strict-mcp-config --no-session-persistence >"$out.part" 2>&1
+  rc=$?
+  cat "$out.part"
+  if ((rc != 0)); then
+    limit_error "$out.part" && provider_wait Claude
+    block "Opus 감독 실행 실패(rc=$rc). 로그 $run.last"
+  fi
+  mv "$out.part" "$out"
+}
+
+implementer() {
+  local out=$1 rc
+  export OPENCODE_CONFIG_CONTENT='{"permission":{"bash":{"*":"allow","*queue/q submit*":"deny","*queue/q block*":"deny","*queue/q done*":"deny","*queue/q edit*":"deny","*queue/q unblock*":"deny","*queue/q start*":"deny","*git push*":"deny","*git stash*":"deny","*wt.sh*":"deny"}}}'
+  boxed 5400 "$HOME/.local/share/opencode" "$HOME/.cache/opencode" \
+    "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$2" </dev/null > >(tee "$out") 2>&1
+  rc=$?
+  sleep 1
+  say "DeepSeek 종료 rc=$rc"
+  if ((rc != 0 && rc != 124)) && limit_error "$out"; then provider_wait DeepSeek; fi
+  ((rc == 0)) || printf '\n구현자 실행이 rc=%s로 끝남(124는 시간 초과).\n' "$rc" >>"$out"
+}
+
+verdict() { sed -n 's/^[*`]*VERDICT: *\([A-Z]*\).*/\1/p' "$1" | tail -1; }
+
+common="저장소 루트는 $repo, 작업 worktree는 $worktree (브랜치 wt/$id)입니다. 빠진 지침과 설계 노트는 루트에서 읽고 큐 명령은 $q 절대 경로로 호출하세요. 이 티켓은 이미 배정되었으니 start나 new를 반복하지 마세요. push, GitHub PR, 강제 푸시, stash, 게이트·데몬 프로세스 종료는 금지입니다."
+
+stop_rule="진행할 수 없는 일(사용자 결정, 외부 도구, 아트 에셋 대기, 폐기된 작업)이면 직접 \`$q block $id --on \"<사유>\" --hold\` 또는 \`$q cancel $id --on \"<사유>\"\`로 정리하고 마지막 줄에 VERDICT: STOP을 쓰세요. 한 번에 끝내기 너무 큰 일이면 $q add와 approve로 작은 티켓으로 나누고 의존을 연결한 뒤 같은 방식으로 STOP 하세요."
+
+if [[ ! -s "$run/plan.md" ]]; then
+  say "Opus 계획"
+  supervisor "$run/plan.md" <<EOT
+당신은 로체의 구현 감독(Opus)입니다. 구현은 DeepSeek이 하고, 당신은 계획과 검토만 합니다. 소스 파일을 직접 고치지 마세요.
+$common
+
+할 일: 아래 티켓, 설계 노트, 관련 코드와 worktree에 남은 작업(git status, git diff, main 대비 커밋)을 확인하고 구현자가 그대로 따라 할 구현 계획을 한국어로 쓰세요.
+- 남은 작업이 있으면 쓸 만한지 판단하고, 이어서 할 일만 적습니다.
+- 바꿀 파일과 함수, 순서, 지켜야 할 규칙, 돌릴 시험과 게이트 명령, 완료 조건을 적습니다.
+- 호출부까지 훑어서 writes에 빠진 파일을 모두 찾고, 티켓 목적에 꼭 필요한 것은 지금 한꺼번에 \`$q edit $id --add-writes <경로,...>\`로 넣습니다. 구현 도중 하나씩 막히지 않게 하는 것이 목적입니다.
+- $stop_rule
+- 구현을 시작해도 되면 마지막 줄에 VERDICT: READY를 쓰세요.
+
+# 티켓 원문
+$ticket
+EOT
+fi
+still_running || finish 0
+[[ "$(verdict "$run/plan.md")" != STOP ]] || block "Opus 감독이 계획 단계에서 중단. 사유 $run.last/plan.md"
+
+notes=
+for ((round = 1; round <= rounds; round++)); do
+  say "DeepSeek 구현 $round/$rounds"
+  implementer "$run/work-$round.log" "당신은 로체 티켓 ${id}의 구현자입니다. $common
+아래 티켓 원문의 제출과 block 지시는 감독이 대신합니다. q submit과 q block은 실행하지 마세요.
+
+먼저 감독의 계획 $run/plan.md 를 읽고 그대로 구현하세요. 계획 뒤에 writes가 늘었을 수 있으니 $q show $id 의 writes를 기준으로 하고 그 밖의 파일은 고치지 마세요.${notes:+
+
+이번은 수정 차례입니다. 감독의 검토 의견 $notes 를 읽고 지적을 모두 고치세요.}
+시험과 게이트를 통과시킨 뒤 바꾼 파일만 경로를 지정해 커밋하세요(git add -A, git commit -a 금지). 커밋 제목은 '$id: '로 시작합니다. 시험을 지우거나 약하게 만들어 통과시키지 마세요.
+끝나면 한 일, 돌린 검사와 실제 결과, 못 한 일을 한국어로 보고하세요. 막히면 추측으로 고치지 말고 막힌 이유와 필요한 파일을 보고하세요.
+
+# 티켓 원문
+$ticket"
+
+  still_running || finish 0
+  say "Opus 검토 $round/$rounds"
+  supervisor "$run/review-$round.md" <<EOT
+당신은 로체의 구현 감독(Opus)입니다. DeepSeek이 구현한 $id 작업을 검토하고 판정하세요. 소스 파일을 직접 고치거나 커밋·제출하지 마세요.
+$common
+
+- 계획: $run/plan.md
+- 구현자 로그와 보고: $run/work-$round.log
+- 변경: git diff main...HEAD, git status
+- 이전 검토: $run/review-*.md
+
+구현자의 보고를 믿지 말고 직접 확인하세요. 티켓 목적과 완료 조건을 채웠는지, writes 밖을 고치지 않았는지, 시험을 지우거나 약하게 하지 않았는지, 코드 규칙(클래스·enum·배럴·설명 주석 금지, 타입으로 제약 표현)을 지켰는지, 바꾼 파일이 모두 커밋되었는지 봅니다. 관련 시험과 린트는 직접 돌리고, 게이트 통과 기록이 로그에 없거나 그 뒤에 커밋이 더 있으면 게이트도 돌리세요.
+구현자가 범위 부족으로 막혔다면 꼭 필요한 파일인지 확인하고 \`$q edit $id --add-writes <경로,...>\`로 넣은 뒤 REWORK로 이어가세요.
+
+구체적인 검토 의견(파일:줄, 무엇이 왜 틀렸는지, 어떻게 고칠지)을 한국어로 쓰고 마지막 줄에 하나만 쓰세요.
+- VERDICT: SUBMIT  그대로 병합해도 됨. 제출은 스크립트가 합니다.
+- VERDICT: REWORK  고칠 점이 있음
+- VERDICT: STOP    $stop_rule
+
+# 티켓 원문
+$ticket
+EOT
+  still_running || finish 0
+  notes=$run/review-$round.md
+  case "$(verdict "$notes")" in
+    SUBMIT) ;;
+    STOP) block "Opus 감독이 검토에서 중단. 사유 $run.last/review-$round.md" ;;
+    *) continue ;;
+  esac
+
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    printf '\n커밋되지 않은 변경이 남아 제출하지 않았습니다. 필요한 변경만 커밋하세요.\n' >>"$notes"
+    continue
+  fi
+  say "제출"
+  if "$q" submit "$id" >"$run/submit.log" 2>&1; then
+    cat "$run/submit.log"
+    finish 0
+  fi
+  cat "$run/submit.log"
+  { printf '\n제출이 거부되었습니다. 아래 오류를 고치세요.\n'; cat "$run/submit.log"; } >>"$notes"
+done
+
+block "Opus 검토 ${rounds}회 안에 통과하지 못함. 마지막 의견 $run.last/review-$rounds.md"

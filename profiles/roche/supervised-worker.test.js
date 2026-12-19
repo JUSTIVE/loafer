@@ -1,0 +1,121 @@
+import assert from "node:assert/strict"
+import { execFileSync, spawn, spawnSync } from "node:child_process"
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { test } from "node:test"
+import { setTimeout as sleep } from "node:timers/promises"
+
+const skip = process.platform !== "darwin" && "needs sandbox-exec"
+
+const script = (path, body) => {
+  writeFileSync(path, `#!/bin/bash\n${body}`)
+  chmodSync(path, 0o755)
+}
+
+const setup = ({ replies, implement = "echo done >> work.txt; git add work.txt; git commit -qm work" }) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "supervised-")))
+  const at = (...parts) => join(root, ...parts)
+  for (const dir of ["repo/tools/queue", "queue", "wt/T-1", "wt/_logs/dispatchd", "wt/_locks", "profile/triage-work"])
+    mkdirSync(at(dir), { recursive: true })
+  copyFileSync(new URL("supervised-worker", import.meta.url), at("profile/supervised-worker"))
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: at("wt/T-1") })
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: at("wt/T-1") })
+  writeFileSync(at("queue/status"), "running")
+  writeFileSync(at("queue/calls"), "")
+  script(
+    at("repo/tools/queue/q"),
+    `cd "$Q_QUEUE_DIR"
+case $1 in
+  show) echo "status: $(cat status)" ;;
+  submit) echo submit >> calls; [[ -e reject ]] && { rm reject; echo "scope error"; exit 1; }; echo merging > status ;;
+  block) echo "block $4" >> calls; echo blocked > status ;;
+esac`,
+  )
+  replies.forEach((reply, i) => writeFileSync(at(`queue/reply-${i + 1}`), reply))
+  script(
+    at("claude"),
+    `[[ "$*" == *haiku* ]] && exit 0
+n=$(($(cat "$Q_QUEUE_DIR/n" 2>/dev/null || echo 0) + 1)); echo $n > "$Q_QUEUE_DIR/n"
+cat > "$Q_QUEUE_DIR/prompt-$n"
+cat "$Q_QUEUE_DIR/reply-$n"
+! /usr/bin/grep -q "hit your" "$Q_QUEUE_DIR/reply-$n"`,
+  )
+  script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
+  const env = {
+    ...process.env,
+    ROCHE_MAIN_REPO: at("repo"),
+    Q_QUEUE_DIR: at("queue"),
+    ROCHE_WT_ROOT: at("wt"),
+    ROCHE_CLAUDE_BIN: at("claude"),
+    ROCHE_OPENCODE_BIN: at("opencode"),
+    ROCHE_SUPERVISE_ROUNDS: "2",
+    DISPATCH_MODE: "work",
+    DISPATCH_QUEUE: "web",
+    DISPATCH_TICKET_ID: "T-1",
+    DISPATCH_WORKTREE: at("wt/T-1"),
+    DISPATCH_PROMPT: "ticket body",
+  }
+  const read = (path) => readFileSync(at(path), "utf8")
+  const run = () => spawnSync(at("profile/supervised-worker"), { env, encoding: "utf8", cwd: at("wt/T-1") })
+  return { at, env, read, run }
+}
+
+test("plans, implements, reviews, then submits", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"] })
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.equal(t.read("queue/calls"), "submit\n")
+  assert.match(t.read("queue/prompt-1"), /ticket body/)
+  assert.equal(existsSync(t.at("wt/_logs/dispatchd/T-1.supervise")), false)
+})
+
+test("sends review notes and rejected submissions back to the implementer", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "good\n**VERDICT: SUBMIT**", "good\nVERDICT: SUBMIT"] })
+  writeFileSync(t.at("queue/reject"), "")
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/calls"), "submit\nsubmit\n")
+  assert.match(t.read("queue/work-prompt"), /review-1\.md/)
+  assert.match(t.read("wt/_logs/dispatchd/T-1.supervise.last/review-1.md"), /scope error/)
+})
+
+test("blocks instead of submitting when every review asks for rework", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "bad\nVERDICT: REWORK", "bad\nVERDICT: REWORK"] })
+  assert.equal(t.run().status, 0)
+  assert.match(t.read("queue/calls"), /^block Opus/)
+})
+
+test("never submits uncommitted changes", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "VERDICT: SUBMIT", "VERDICT: SUBMIT"],
+    implement: "echo x >> work.txt; git add work.txt",
+  })
+  t.run()
+  assert.doesNotMatch(t.read("queue/calls"), /submit/)
+})
+
+test("waits on a provider limit and keeps the plan for the retry", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "You've hit your weekly limit", "VERDICT: SUBMIT"] })
+  assert.equal(t.run().status, 75)
+  assert.equal(t.read("queue/calls"), "")
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/calls"), "submit\n")
+})
+
+test("stops the implementer when the worker itself is killed", { skip }, async () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY"], implement: 'echo $$ > "$Q_QUEUE_DIR/pid"; while :; do sleep 1; done' })
+  const child = spawn(t.at("profile/supervised-worker"), { env: t.env, cwd: t.at("wt/T-1"), stdio: "ignore" })
+  for (let i = 0; i < 200 && !existsSync(t.at("queue/pid")); i++) await sleep(50)
+  await sleep(100)
+  const pid = Number(t.read("queue/pid"))
+  child.kill("SIGKILL")
+  for (let i = 0; i < 60; i++) {
+    await sleep(100)
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return
+    }
+  }
+  assert.fail("implementer still running")
+})
