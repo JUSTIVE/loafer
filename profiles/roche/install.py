@@ -122,6 +122,8 @@ with (old / ".q.lock").open("a") as lock:
     assert idle() == (d, m) or [s["pid"] for s in idle()] == [d["pid"], m["pid"]]
     (base / "repo").write_text(str(repo) + "\n")
     shutil.copy2(Path(__file__).with_name("profile.sh"), base / "profile.sh")
+    shutil.copy2(Path(__file__).with_name("codex-worker"), base / "codex-worker")
+    (base / "triage-work").mkdir(exist_ok=True)
     (base / "current").symlink_to(build)
     # On macOS swap the symlink with the queue directory in one filesystem operation.
     (base / "queue").symlink_to(base / "queue")

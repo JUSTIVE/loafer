@@ -70,6 +70,26 @@ for p in root.rglob("*_test.go"):
     )
 edit("go.mod", "module roche/tools", "module loafer/roche")
 edit("internal/gitdiff/diff.go", '"refs/heads/main", "main"', '"refs/heads/main"')
+shutil.copy(here / "provider_retry.go", "cmd/dispatchd/provider_retry.go")
+shutil.copy(here / "provider_retry_test.go", "cmd/dispatchd/provider_retry_test.go")
+shutil.copy(here / "retry_ticket.go", "cmd/q/retry_ticket.go")
+edit(
+    "cmd/q/main_run_overlaps.go",
+    'case "doctor":',
+    'case "retry-provider":\nretryProviderTicket(p.Arg(1))\ncase "doctor":',
+)
+daemon = "cmd/dispatchd/daemon.go"
+edit(daemon, "type Daemon struct {", "type Daemon struct {\nretryAfter time.Time")
+edit(daemon, "failed := map[string]bool{}", """if d.now().Before(d.retryAfter) { d.persistState(); return }
+failed := map[string]bool{}""")
+edit(daemon, 'outcome := "unknown"\n\tif res.Mode == ModeTriage {', """outcome := "unknown"
+if providerUnavailable(res) {
+ d.deferProvider(res)
+ outcome = "provider_wait"
+ if res.Mode == ModeWork {
+  if _,err:=runQ(d.cfg,"retry-provider",res.ID);err!=nil {d.logf("%s 대기 복구 실패: %v",res.ID,err)}
+ }
+} else if res.Mode == ModeTriage {""")
 shutil.copy(here / "restore_worker.go", "cmd/q/restore_worker.go")
 edit(
     "cmd/q/main_run_overlaps.go",

@@ -9,7 +9,11 @@ export LOAFER_Q="$profile/current/bin/q"
 export Q_WT_SH="$profile/current/bin/wt.sh"
 export ROCHE_DISPATCH_Q="$LOAFER_Q" ROCHE_DISPATCH_WT="$Q_WT_SH" ROCHE_DAEMON_WT="$Q_WT_SH"
 export ROCHE_MQ_PARALLEL="${ROCHE_MQ_PARALLEL:-2}" ROCHE_PMG_REMOTE="${ROCHE_PMG_REMOTE:-1}"
-export ROCHE_DISPATCH_MAX="${ROCHE_DISPATCH_MAX:-12}" LOAFER_TRIAGE=off
+export ROCHE_DISPATCH_MAX="${ROCHE_DISPATCH_MAX:-12}"
+if [[ "$1" == dispatchd ]]; then
+  export ROCHE_DISPATCH_CMD="${ROCHE_DISPATCH_CMD:-$profile/codex-worker}"
+  export LOAFER_TRIAGE="${LOAFER_TRIAGE:-on}"
+fi
 case "$1" in
   q|dispatchd|merged|boardd|wt.sh) name=$1;shift;exec "$profile/current/bin/$name" "$@" ;;
   limit) [[ "${2:-}" =~ ^[1-9][0-9]?$ ]] && (( $2 <= 64 )) || exit 2
