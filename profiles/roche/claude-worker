@@ -36,6 +36,12 @@ temp_dir=$(cd "${TMPDIR:-/tmp}" && pwd -P)
 printf 'claude-worker: role=%s model=%s mode=%s\n' "${role:-none}" "${model:-sonnet}" "$DISPATCH_MODE"
 
 cd "$cwd"
+# The sandbox cannot save to the Keychain, so let the CLI renew an expiring login before entering it.
+if ! (cd "$profile/triage-work" && "$HOME/.local/bin/claude" -p --model haiku --tools "" \
+  --setting-sources "" --strict-mcp-config --no-session-persistence <<<"Reply with OK." >/dev/null); then
+  printf 'claude-worker: Claude login or quota check failed\n' >&2
+  exit 75
+fi
 exec /usr/bin/sandbox-exec \
   -D "CWD=$cwd" -D "GIT_DIR=$git_dir" -D "QUEUE=$queue" -D "LOGS=$logs" -D "GATE_SLOTS=$gate_slots" \
   -D "CLAUDE_STATE=$HOME/.claude" -D "CLAUDE_JSON=$HOME/.claude.json" -D "TEMP=$temp_dir" \
