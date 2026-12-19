@@ -121,7 +121,7 @@ implementer() {
 
 verdict() { sed -n 's/^[*`]*VERDICT: *\([A-Z]*\).*/\1/p' "$1" | tail -1; }
 
-common="저장소 루트는 $repo, 작업 worktree는 $worktree (브랜치 wt/$id)입니다. 빠진 지침과 설계 노트는 루트에서 읽고 큐 명령은 $q 절대 경로로 호출하세요. 이 티켓은 이미 배정되었으니 start나 new를 반복하지 마세요. push, GitHub PR, 강제 푸시, stash, 게이트·데몬 프로세스 종료는 금지입니다."
+common="저장소 루트는 $repo, 작업 worktree는 $worktree (브랜치 wt/$id)입니다. 빠진 지침과 설계 노트는 루트에서 읽고 큐 명령은 $q 절대 경로로 호출하세요. 이 티켓은 이미 배정되었으니 start나 new를 반복하지 마세요. push, GitHub PR, 강제 푸시, stash, 게이트·데몬 프로세스 종료는 금지입니다. web/src/core나 tools/level/webline을 바꿨다면 web 게이트와 별도로 worktree 루트에서 bun tools/level/webline/check.ts도 통과해야 합니다(병합 게이트가 검사합니다)."
 
 stop_rule="진행할 수 없는 일(사용자 결정, 외부 도구, 아트 에셋 대기, 폐기된 작업)이면 직접 \`$q block $id --on \"<사유>\" --hold\` 또는 \`$q cancel $id --on \"<사유>\"\`로 정리하고 마지막 줄에 VERDICT: STOP을 쓰세요. 한 번에 끝내기 너무 큰 일이면 $q add와 approve로 작은 티켓으로 나누고 의존을 연결한 뒤 같은 방식으로 STOP 하세요."
 
@@ -134,7 +134,7 @@ $common
 할 일: 아래 티켓, 설계 노트, 관련 코드와 worktree에 남은 작업(git status, git diff, main 대비 커밋)을 확인하고 구현자가 그대로 따라 할 구현 계획을 한국어로 쓰세요.
 - 남은 작업이 있으면 쓸 만한지 판단하고, 이어서 할 일만 적습니다.
 - 바꿀 파일과 함수, 순서, 지켜야 할 규칙, 돌릴 시험과 게이트 명령, 완료 조건을 적습니다.
-- 호출부까지 훑어서 writes에 빠진 파일을 모두 찾고, 티켓 목적에 꼭 필요한 것은 지금 한꺼번에 \`$q edit $id --add-writes <경로,...>\`로 넣습니다. 구현 도중 하나씩 막히지 않게 하는 것이 목적입니다.
+- 호출부까지(web/tools, tools/level/webline 포함) 훑어서 writes에 빠진 파일을 모두 찾고, 티켓 목적에 꼭 필요한 것은 지금 한꺼번에 \`$q edit $id --add-writes <경로,...>\`로 넣습니다. 구현 도중 하나씩 막히지 않게 하는 것이 목적입니다.
 - 기존 함수 본문만 고치는 JS·TS 파일은 writes를 \`파일:함수\` 또는 \`파일:클래스.메서드\`로 좁혀 다른 티켓과 함께 돌 수 있게 합니다(\`$q edit $id --writes <전체 목록>\`). import, 시그니처, 선언, 함수 추가·삭제가 필요한 파일은 파일 전체로 둡니다. 쓰지 않을 파일은 writes에서 뺍니다.
 - $stop_rule
 - 구현을 시작해도 되면 마지막 줄에 VERDICT: READY를 쓰세요.
