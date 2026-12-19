@@ -1639,9 +1639,11 @@ dialog details {
 }
 .hour-plot > div {
   flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
   position: relative;
 }
 .hour-plot > div:hover,
@@ -1653,13 +1655,31 @@ dialog details {
   max-width: 32px;
   border-radius: 2px 2px 0 0;
 }
-.hour-plot em {
-  position: absolute;
-  bottom: 0;
-  width: 78%;
-  max-width: 32px;
-  height: 3px;
+.hour-plot .failed {
   background: var(--status-blocked);
+}
+.hour-plot .failed + i {
+  border-radius: 0;
+}
+.hour-key {
+  display: inline-flex;
+  gap: 10px;
+  margin: 0 0 0 8px;
+  font-weight: 400;
+}
+.hour-panel .hour-key span:first-child:before {
+  background: var(--status-ready);
+}
+.hour-panel .hour-key span:nth-child(2):before {
+  background: var(--status-blocked);
+}
+.hour-axis {
+  position: relative;
+  height: 16px;
+}
+.hour-axis span {
+  position: absolute;
+  transform: translateX(-50%);
 }
 .axis,
 .chart-key {

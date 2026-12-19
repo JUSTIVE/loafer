@@ -23,14 +23,22 @@ function Bars({
 }) {
   const [hover, set] = useState<number>();
   const values = hours.map((h) => (peak ? h.peak : h.merged));
-  const max = Math.max(1, ...values.map((v) => v ?? 0));
+  const failures = hours.map((h) => (peak ? 0 : h.failures));
+  const max = Math.max(1, ...values.map((v, i) => (v ?? 0) + failures[i]));
   const index = hover ?? hours.length - 1;
   const current = hours[index];
   return (
     <article className="hour-panel">
       <h2>
         {title}
-        <small>최대 {max}</small>
+        {peak ? (
+          <small>최대 {max}</small>
+        ) : (
+          <span className="chart-key hour-key">
+            <span>병합</span>
+            <span>실패</span>
+          </span>
+        )}
       </h2>
       <div
         className="hour-plot"
@@ -56,27 +64,30 @@ function Bars({
                     ]),
               ].join("\n")}
             >
+              {failures[i] > 0 && (
+                <i className="failed" style={{ height: (100 * failures[i]) / max + "%" }} />
+              )}
               <i
                 style={{
                   height: n ? (100 * n) / max + "%" : 0,
                   background: peak ? "var(--status-running)" : "var(--status-ready)",
                 }}
               />
-              {!peak && h.failures > 0 && <em />}
             </div>
           );
         })}
       </div>
-      <div className="axis">
-        {hours
-          .filter((_, i) => i % (hours.length === 24 ? 4 : 24) === 0)
-          .map((h) => (
-            <span key={h.at}>
-              {hours.length === 24
-                ? new Date(h.at * 1000).getHours() + "시"
-                : new Date(h.at * 1000).getDate() + "일"}
+      <div className="axis hour-axis">
+        {hours.map((h, i) => {
+          const date = new Date(h.at * 1000);
+          const day = hours.length > 24;
+          if (day ? date.getHours() !== 0 : i % 4 !== 0) return null;
+          return (
+            <span key={h.at} style={{ left: (100 * (i + (day ? 0 : 0.5))) / hours.length + "%" }}>
+              {day ? date.getDate() + "일" : date.getHours() + "시"}
             </span>
-          ))}
+          );
+        })}
       </div>
       {current && (
         <small>
