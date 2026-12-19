@@ -113,6 +113,13 @@ shutil.copy(here / "scopes_test.go", "internal/queue/loafer_scopes_test.go")
 shutil.copy(here / "functions.go", "cmd/q/loafer_functions.go")
 shutil.copy(here / "overlap.go", "internal/queue/loafer_overlap.go")
 shutil.copy(here / "overlap_test.go", "internal/queue/loafer_overlap_test.go")
+shutil.copy(here / "wait_locks.go", "internal/queue/loafer_wait_locks.go")
+shutil.copy(here / "wait_locks_test.go", "internal/queue/loafer_wait_locks_test.go")
+edit(
+    "internal/queue/queue.go",
+    "if u.Status != StatusBlocked || s.hasSpace == nil",
+    "if u.Status != StatusBlocked || s.waitsFor(u, t) || s.hasSpace == nil",
+)
 block("internal/queue/queue.go", "func Overlap(", "func DispatchLess(", "")
 edit(
     "internal/queue/queue.go",
