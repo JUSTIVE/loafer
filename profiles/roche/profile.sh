@@ -19,5 +19,8 @@ case "$1" in
   limit) [[ "${2:-}" =~ ^[1-9][0-9]?$ ]] && (( $2 <= 64 )) || exit 2
     printf '%s\n' "$2" > "$ROCHE_WT_ROOT/_locks/loafer.limit.$$"
     mv "$ROCHE_WT_ROOT/_locks/loafer.limit.$$" "$ROCHE_WT_ROOT/_locks/loafer.limit" ;;
-  *) echo "사용법: profile.sh q|dispatchd|merged|boardd|wt.sh|limit ..." >&2;exit 2 ;;
+  supervisor) [[ "${2:-}" == claude || "${2:-}" == codex ]] || exit 2
+    printf '%s\n' "$2" > "$profile/supervisor.$$"
+    mv "$profile/supervisor.$$" "$profile/supervisor" ;;
+  *) echo "사용법: profile.sh q|dispatchd|merged|boardd|wt.sh|limit|supervisor ..." >&2;exit 2 ;;
 esac

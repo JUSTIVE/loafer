@@ -13,7 +13,7 @@ const script = (path, body) => {
   chmodSync(path, 0o755)
 }
 
-const setup = ({ replies, implement = "echo done >> work.txt; git add work.txt; git commit -qm work" }) => {
+const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.txt; git add work.txt; git commit -qm work" }) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "supervised-")))
   const at = (...parts) => join(root, ...parts)
   for (const dir of ["repo/tools/queue", "queue", "wt/T-1", "wt/_logs/dispatchd", "wt/_locks", "profile/triage-work"])
@@ -45,12 +45,24 @@ cat > "$Q_QUEUE_DIR/prompt-$n"
 cat "$Q_QUEUE_DIR/reply-$n" | tee "$out"
 ! /usr/bin/grep -q "hit your" "$Q_QUEUE_DIR/reply-$n"`,
   )
+  script(
+    at("claude"),
+    `[[ "$*" == *haiku* ]] && exit 0
+[[ "$*" == *"--model opus"* ]] || exit 2
+n=$(($(cat "$Q_QUEUE_DIR/n" 2>/dev/null || echo 0) + 1)); echo $n > "$Q_QUEUE_DIR/n"
+cat > "$Q_QUEUE_DIR/prompt-$n"
+cat "$Q_QUEUE_DIR/reply-$n"
+! /usr/bin/grep -q "hit your" "$Q_QUEUE_DIR/reply-$n"`,
+  )
+  for (const name of ["claude", "codex"]) script(at(`profile/${name}-worker`), `echo ${name}-worker`)
+  writeFileSync(at("profile/supervisor"), supervisor)
   script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
   const env = {
     ...process.env,
     ROCHE_MAIN_REPO: at("repo"),
     Q_QUEUE_DIR: at("queue"),
     ROCHE_WT_ROOT: at("wt"),
+    ROCHE_CLAUDE_BIN: at("claude"),
     ROCHE_CODEX_BIN: at("codex"),
     ROCHE_OPENCODE_BIN: at("opencode"),
     ROCHE_SUPERVISE_ROUNDS: "2",
@@ -65,8 +77,9 @@ cat "$Q_QUEUE_DIR/reply-$n" | tee "$out"
   return { at, env, read, run }
 }
 
-test("plans, implements, reviews, then submits", { skip }, () => {
-  const t = setup({ replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"] })
+for (const supervisor of ["claude", "codex"])
+test(`${supervisor} plans, DeepSeek implements, ${supervisor} reviews, then submits`, { skip }, () => {
+  const t = setup({ supervisor, replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"] })
   const result = t.run()
   assert.equal(result.status, 0, result.stdout + result.stderr)
   assert.equal(t.read("queue/calls"), "submit\n")
@@ -86,7 +99,7 @@ test("sends review notes and rejected submissions back to the implementer", { sk
 test("blocks instead of submitting when every review asks for rework", { skip }, () => {
   const t = setup({ replies: ["plan\nVERDICT: READY", "bad\nVERDICT: REWORK", "bad\nVERDICT: REWORK"] })
   assert.equal(t.run().status, 0)
-  assert.match(t.read("queue/calls"), /^block Astra/)
+  assert.match(t.read("queue/calls"), /^block Opus/)
 })
 
 test("never submits uncommitted changes", { skip }, () => {
@@ -98,8 +111,9 @@ test("never submits uncommitted changes", { skip }, () => {
   assert.doesNotMatch(t.read("queue/calls"), /submit/)
 })
 
-test("waits on a provider limit and keeps the plan for the retry", { skip }, () => {
-  const t = setup({ replies: ["plan\nVERDICT: READY", "You've hit your weekly limit", "VERDICT: SUBMIT"] })
+for (const supervisor of ["claude", "codex"])
+test(`waits on a ${supervisor} limit and keeps the plan for the retry`, { skip }, () => {
+  const t = setup({ supervisor, replies: ["plan\nVERDICT: READY", "You've hit your weekly limit", "VERDICT: SUBMIT"] })
   assert.equal(t.run().status, 75)
   writeFileSync(t.at("queue/work-prompt"), "preserved")
   assert.equal(t.read("queue/calls"), "")
@@ -137,4 +151,13 @@ echo needle | grep -q needle && grep -q running "$Q_QUEUE_DIR/status" && echo ok
   })
   t.run()
   assert.equal(t.read("queue/search"), "ok\n")
+})
+
+for (const supervisor of ["claude", "codex"])
+test(`architect, triage and QA tickets go to ${supervisor}`, { skip }, () => {
+  const t = setup({ supervisor, replies: [] })
+  for (const extra of [{ DISPATCH_MODE: "architect" }, { DISPATCH_MODE: "triage" }, { DISPATCH_QUEUE: "qa" }]) {
+    const result = spawnSync(t.at("profile/supervised-worker"), { env: { ...t.env, ...extra }, encoding: "utf8", cwd: t.at("wt/T-1") })
+    assert.equal(result.stdout, `${supervisor}-worker\n`)
+  }
 })

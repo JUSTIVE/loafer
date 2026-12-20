@@ -14,6 +14,10 @@ case "${DISPATCH_MODE:?}" in
     cwd=$worktree
     git_dir=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)
     ;;
+  architect)
+    cwd=$profile/triage-work
+    git_dir=$cwd
+    ;;
   triage)
     cwd=$profile/triage-work
     git_dir=$cwd

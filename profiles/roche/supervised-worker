@@ -1,10 +1,16 @@
 #!/bin/bash
-# Astra plans and reviews, DeepSeek implements, this script submits.
+# Claude or Codex plans and reviews, DeepSeek implements, this script submits.
 set -uo pipefail
 
 profile=$(cd "$(dirname "$0")" && pwd)
+supervised_by=${ROCHE_SUPERVISOR:-$(cat "$profile/supervisor" 2>/dev/null || echo claude)}
+case "$supervised_by" in
+  claude) boss=Opus default_model=opus ;;
+  codex) boss=Astra default_model=gpt-6.3-astra ;;
+  *) printf 'Unknown supervisor: %s\n' "$supervised_by" >&2; exit 2 ;;
+esac
 if [[ "${DISPATCH_MODE:?}" != work || "${DISPATCH_QUEUE:-}" == qa ]]; then
-  exec "$profile/codex-worker"
+  exec "$profile/$supervised_by-worker"
 fi
 
 repo=${ROCHE_MAIN_REPO:?}
@@ -14,9 +20,10 @@ worktree=${DISPATCH_WORKTREE:?}
 id=${DISPATCH_TICKET_ID:?}
 ticket=${DISPATCH_PROMPT:?}
 q=$repo/tools/queue/q
+claude=${ROCHE_CLAUDE_BIN:-$HOME/.local/bin/claude}
 codex=${ROCHE_CODEX_BIN:-$HOME/.local/bin/codex}
 opencode=${ROCHE_OPENCODE_BIN:-$HOME/.bun/bin/opencode}
-model=${ROCHE_SUPERVISOR_MODEL:-gpt-6.3-astra}
+model=${ROCHE_SUPERVISOR_MODEL:-$default_model}
 deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
 rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
 budget=${ROCHE_SUPERVISE_SECONDS:-13800}
@@ -90,18 +97,32 @@ boxed() {
           (literal "/dev/null"))' "$@"
 }
 
-supervisor() {
-  local out=$1 rc
+ask_claude() {
+  # The sandbox cannot save to the Keychain, so renew an expiring login before entering it.
+  (cd "$profile/triage-work" && "$claude" -p --model haiku --tools "" --setting-sources "" \
+    --strict-mcp-config --no-session-persistence <<<"Reply with OK." >/dev/null) || provider_wait "$boss"
+  boxed 2400 "$HOME/.claude" "$HOME/.claude.json" \
+    "$claude" -p --model "$model" --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
+    --setting-sources project,local --strict-mcp-config --no-session-persistence >"$1.part" 2>"$1.trace"
+}
+
+ask_codex() {
   local state=${CODEX_HOME:-$HOME/.codex}
-  rm -f "$out.part"
   boxed 2400 "$state" "$state/" "$codex" exec --model "$model" --ephemeral --color never \
     -c 'approval_policy="never"' --sandbox danger-full-access --cd "$worktree" \
-    --output-last-message "$out.part" - >"$out.trace" 2>&1
+    --output-last-message "$1.part" - >"$1.trace" 2>&1
+}
+
+supervisor() {
+  local out=$1 rc
+  rm -f "$out.part"
+  "ask_$supervised_by" "$out"
   rc=$?
   if ((rc != 0)) || [[ ! -s "$out.part" ]]; then
+    [[ "$supervised_by" != claude ]] || cat "$out.part" >>"$out.trace"
     tail -10 "$out.trace"
-    limit_error "$out.trace" && provider_wait Astra
-    block "Astra 감독 실행 실패(rc=$rc). 로그 $run.last"
+    limit_error "$out.trace" && provider_wait "$boss"
+    block "${boss} 감독 실행 실패(rc=$rc). 로그 $run.last"
   fi
   cat "$out.part"
   mv "$out.part" "$out"
@@ -127,9 +148,9 @@ common="검색은 현재 작업 트리 안에서 필요한 경로만 bgrep으로
 stop_rule="선행 병합만 기다리면 $q block $id --hold --wait-for 선행ID,선행ID --on 사유 로 실제 선행 번호를 지정하고 VERDICT: STOP을 쓰세요. 사람·도구 대기에는 --wait-for를 쓰지 마세요. 진행할 수 없는 일(사용자 결정, 외부 도구, 아트 에셋 대기, 폐기된 작업)이면 직접 \`$q block $id --on \"<사유>\" --hold\` 또는 \`$q cancel $id --on \"<사유>\"\`로 정리하고 마지막 줄에 VERDICT: STOP을 쓰세요. 한 번에 끝내기 너무 큰 일이면 $q add와 approve로 작은 티켓으로 나누고 의존을 연결한 뒤 같은 방식으로 STOP 하세요."
 
 if [[ ! -s "$run/plan.md" ]]; then
-  say "Astra 계획"
+  say "${boss} 계획"
   supervisor "$run/plan.md" <<EOT
-당신은 로체의 구현 감독(Astra)입니다. 구현은 DeepSeek이 하고, 당신은 계획과 검토만 합니다. 소스 파일을 직접 고치지 마세요.
+당신은 로체의 구현 감독(${boss})입니다. 구현은 DeepSeek이 하고, 당신은 계획과 검토만 합니다. 소스 파일을 직접 고치지 마세요.
 $common
 
 할 일: 아래 티켓, 설계 노트, 관련 코드와 worktree에 남은 작업(git status, git diff, main 대비 커밋)을 확인하고 구현자가 그대로 따라 할 구현 계획을 한국어로 쓰세요.
@@ -145,7 +166,7 @@ $ticket
 EOT
 fi
 still_running || finish 0
-[[ "$(verdict "$run/plan.md")" != STOP ]] || block "Astra 감독이 계획 단계에서 중단. 사유 $run.last/plan.md"
+[[ "$(verdict "$run/plan.md")" != STOP ]] || block "${boss} 감독이 계획 단계에서 중단. 사유 $run.last/plan.md"
 
 notes=
 first=1
@@ -172,9 +193,9 @@ $ticket"
   fi
 
   still_running || finish 0
-  say "Astra 검토 $round/$rounds"
+  say "${boss} 검토 $round/$rounds"
   supervisor "$run/review-$round.md" <<EOT
-당신은 로체의 구현 감독(Astra)입니다. DeepSeek이 구현한 $id 작업을 검토하고 판정하세요. 소스 파일을 직접 고치거나 커밋·제출하지 마세요.
+당신은 로체의 구현 감독(${boss})입니다. DeepSeek이 구현한 $id 작업을 검토하고 판정하세요. 소스 파일을 직접 고치거나 커밋·제출하지 마세요.
 $common
 
 - 계획: $run/plan.md
@@ -197,7 +218,7 @@ EOT
   notes=$run/review-$round.md
   case "$(verdict "$notes")" in
     SUBMIT) ;;
-    STOP) block "Astra 감독이 검토에서 중단. 사유 $run.last/review-$round.md" ;;
+    STOP) block "${boss} 감독이 검토에서 중단. 사유 $run.last/review-$round.md" ;;
     *) continue ;;
   esac
 
@@ -214,4 +235,4 @@ EOT
   { printf '\n제출이 거부되었습니다. 아래 오류를 고치세요.\n'; cat "$run/submit.log"; } >>"$notes"
 done
 
-block "Astra 검토 ${rounds}회 안에 통과하지 못함. 마지막 의견 $run.last/review-$rounds.md"
+block "${boss} 검토 ${rounds}회 안에 통과하지 못함. 마지막 의견 $run.last/review-$rounds.md"
