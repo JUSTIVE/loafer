@@ -129,14 +129,14 @@ ask_claude() {
   # The sandbox cannot save to the Keychain, so renew an expiring login before entering it.
   (cd "$profile/triage-work" && "$claude" -p --model haiku --tools "" --setting-sources "" \
     --strict-mcp-config --no-session-persistence <<<"Reply with OK." >/dev/null) || provider_wait "$boss"
-  boxed 2400 "$HOME/.claude" "$HOME/.claude.json" \
+  boxed 5400 "$HOME/.claude" "$HOME/.claude.json" \
     "$claude" -p --model "$model" --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
     --setting-sources project,local --strict-mcp-config --no-session-persistence >"$1.part" 2>"$1.trace"
 }
 
 ask_codex() {
   local state=${CODEX_HOME:-$HOME/.codex}
-  boxed 2400 "$state" "$state/" "$codex" exec --model "$model" --ephemeral --color never \
+  boxed 5400 "$state" "$state/" "$codex" exec --model "$model" --ephemeral --color never \
     -c 'approval_policy="never"' --sandbox danger-full-access --cd "$worktree" \
     --output-last-message "$1.part" - >"$1.trace" 2>&1
 }
