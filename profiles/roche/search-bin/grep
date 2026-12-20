@@ -1,0 +1,17 @@
+#!/bin/bash
+skip=0
+for arg in "$@"; do
+  if ((skip)); then skip=0; continue; fi
+  case "$arg" in
+    --) break ;;
+    -e|-f|--regexp|--file) skip=1; continue ;;
+    --recursive|--dereference-recursive|--directories=recurse|-drecurse) recursive=1 ;;
+    --*) continue ;;
+    -*) [[ "$arg" =~ ^-[a-zA-Z0-9]*[rR][a-zA-Z0-9]*$ ]] && recursive=1 ;;
+  esac
+  if [[ ${recursive:-0} == 1 ]]; then
+    echo '재귀 grep은 차단됩니다. 현재 작업 트리의 필요한 경로만 bgrep으로 검색하세요.' >&2
+    exit 2
+  fi
+done
+exec /usr/bin/grep "$@"

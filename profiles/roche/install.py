@@ -124,6 +124,7 @@ with (old / ".q.lock").open("a") as lock:
     shutil.copy2(Path(__file__).with_name("profile.sh"), base / "profile.sh")
     for worker in ("supervised-worker", "codex-worker"):
         shutil.copy2(Path(__file__).with_name(worker), base / worker)
+    shutil.copytree(Path(__file__).with_name("search-bin"), base / "search-bin", dirs_exist_ok=True)
     (base / "triage-work").mkdir(exist_ok=True)
     (base / "current").symlink_to(build)
     # On macOS swap the symlink with the queue directory in one filesystem operation.

@@ -19,6 +19,8 @@ const setup = ({ replies, implement = "echo done >> work.txt; git add work.txt; 
   for (const dir of ["repo/tools/queue", "queue", "wt/T-1", "wt/_logs/dispatchd", "wt/_locks", "profile/triage-work"])
     mkdirSync(at(dir), { recursive: true })
   copyFileSync(new URL("supervised-worker", import.meta.url), at("profile/supervised-worker"))
+  mkdirSync(at("profile/search-bin"))
+  copyFileSync(new URL("search-bin/grep", import.meta.url), at("profile/search-bin/grep"))
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: at("wt/T-1") })
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "base"], { cwd: at("wt/T-1") })
   writeFileSync(at("queue/status"), "running")
@@ -122,4 +124,17 @@ test("stops the implementer when the worker itself is killed", { skip }, async (
     }
   }
   assert.fail("implementer still running")
+})
+
+test("implementation shell blocks recursive grep but supports filters", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "VERDICT: SUBMIT"],
+    implement: `for opt in -rn -nR --recursive --dereference-recursive; do
+  grep "$opt" needle . 2>/dev/null
+  [[ $? == 2 ]] || exit 9
+done
+echo needle | grep -q needle && grep -q running "$Q_QUEUE_DIR/status" && echo ok > "$Q_QUEUE_DIR/search"`,
+  })
+  t.run()
+  assert.equal(t.read("queue/search"), "ok\n")
 })
