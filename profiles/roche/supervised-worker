@@ -243,10 +243,10 @@ while ((first < rounds)) && [[ -s "$run/review-$first.md" && -f "$run/work-$((fi
   ((first++))
 done
 for ((round = first; round <= rounds; round++)); do
+  refresh
   if [[ -f "$run/review-$round.md.part" && -f "$run/work-$round.log" ]] || [[ -f "$run/review-$round.md.trace" && -f "$run/work-$round.log" ]]; then
     say "기존 구현 검토 재개"
   else
-  refresh
   say "DeepSeek 구현 $round/$rounds"
   implementer "$run/work-$round.log" "당신은 로체 티켓 ${id}의 구현자입니다. $common
 아래 티켓 원문의 제출과 block 지시는 감독이 대신합니다. q submit과 q block은 실행하지 마세요.
