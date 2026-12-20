@@ -33,9 +33,10 @@ export function RunningTime({ startedAt }: { startedAt: number }) {
     return () => clearInterval(timer);
   }, []);
   return (
-    <small className="running-time">
+    <div className="running-time">
       <Clock3 />
-      {runningTime(startedAt, Math.max(now, startedAt))}
-    </small>
+      <span>{clock(startedAt, now)} 시작</span>
+      <strong>{elapsed(now - startedAt)} 경과</strong>
+    </div>
   );
 }

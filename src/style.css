@@ -1153,6 +1153,29 @@ button:disabled {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.running-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: light-dark(#ffe27a, #f2c744);
+  color: #3a2b00;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.running-time svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.running-time strong {
+  margin-left: auto;
+  font-weight: 700;
+  white-space: nowrap;
+}
 .ticket .excerpt {
   display: -webkit-box;
   -webkit-line-clamp: 1;

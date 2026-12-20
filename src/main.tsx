@@ -462,6 +462,7 @@ function App() {
             )}
           </dl>
         )}
+        {t.startedAt && s === "running" && <RunningTime startedAt={t.startedAt} />}
         <div className="ticket-meta">
           {t.kind === "결정" && (
             <small>
@@ -490,7 +491,6 @@ function App() {
               {t.mergeCommit.slice(0, 8)}
             </small>
           )}
-          {t.startedAt && s === "running" && <RunningTime startedAt={t.startedAt} />}
           {since && s !== "merging" && s !== "running" && (
             <small>
               <Clock3 />
