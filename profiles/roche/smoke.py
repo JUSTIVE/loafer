@@ -1,6 +1,6 @@
-"""Verify the local landing path with two independent submissions and no remote."""
+"""Verify the local landing path with two independent submissions, then the push that follows it."""
 
-import json, os, subprocess as sp, sys, tempfile
+import json, os, subprocess as sp, sys, tempfile, time
 from pathlib import Path
 
 bin = Path(sys.argv[1]).resolve() / "bin"
@@ -39,6 +39,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (main / "shared.ts").write_text(shared)
     git("add", "tools", "shared.ts")
     git("commit", "-qm", "initial")
+    remote = home / "remote.git"
+    sp.run(["git", "init", "-q", "--bare", remote], env=env, check=True)
+    git("remote", "add", "origin", str(remote))
     tasks = []
     for i in [1, 2]:
         code = "I-00" + str(i)
@@ -119,9 +122,17 @@ fi
             "return " + str(i) in (main / "shared.ts").read_text() for i in [1, 2]
         )
         assert set((home / "slots").read_text().split()) == {"1", "2"}
-        assert not git("remote")
+        deadline = time.monotonic() + 10
+        while git("for-each-ref", "--format=%(objectname)", cwd=remote) != git(
+            "rev-parse", "main"
+        ):
+            assert time.monotonic() < deadline, "origin did not catch up with main"
+            time.sleep(0.1)
+        assert git("for-each-ref", "--format=%(refname)", cwd=remote) == (
+            "refs/heads/main"
+        )
         print(
-            "PASS: local submit, two gate slots, cumulative fast-forward, queue completion"
+            "PASS: local submit, two gate slots, cumulative fast-forward, queue completion, push"
         )
     except Exception:
         for p in (wt / "_logs").rglob("*.log"):

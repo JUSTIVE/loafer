@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // Called inside q's exclusive queue lock, before the done transition.
@@ -49,4 +50,35 @@ func landVerified(repo, id, status, branch string, writes []string) {
 	if git(repo, "rev-parse", "HEAD") != head {
 		os.Exit(4)
 	}
+	if err := pushLanded(repo, os.Getenv("ROCHE_WT_ROOT")); err != nil {
+		fmt.Fprintln(os.Stderr, "원격 푸시 시작 실패", err)
+	}
+}
+
+const pushScript = `export GIT_TERMINAL_PROMPT=0
+for wait in 0 15 60; do
+  sleep "$wait"
+  if git -C "$1" push --quiet origin refs/heads/main:refs/heads/main; then
+    echo "$(date '+%F %T') 푸시 완료 $(git -C "$1" rev-parse --short refs/remotes/origin/main)"
+    exit 0
+  fi
+done
+echo "$(date '+%F %T') 푸시 실패"
+exit 1`
+
+// Detached so the remote cannot hold the queue lock or undo a landed merge.
+func pushLanded(repo, worktreeRoot string) error {
+	logs := filepath.Join(worktreeRoot, "_logs")
+	if err := os.MkdirAll(logs, 0o755); err != nil {
+		return err
+	}
+	log, err := os.OpenFile(filepath.Join(logs, "push_main.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	push := exec.Command("/bin/sh", "-c", pushScript, "push-main", repo)
+	push.Stdout, push.Stderr = log, log
+	push.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return push.Start()
 }
