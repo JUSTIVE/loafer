@@ -1,7 +1,7 @@
 import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
-import { openSnapshotWriter, recordClosures } from "./importedProject.js";
+import { openSnapshotWriter, recordClosures, recordStarts } from "./importedProject.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -15,6 +15,9 @@ const queues = board.queues.map((q) => {
   return { ...q, items: JSON.parse(readFileSync(join(root, q.name + ".json"), "utf8")).tasks };
 });
 const metrics = await fetch("http://127.0.0.1:8765/api/metrics")
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null);
+const dispatch = await fetch("http://127.0.0.1:8765/api/dispatch/status")
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null);
 const directives = await fetch("http://127.0.0.1:8765/api/directives").then((r) => {
@@ -183,6 +186,13 @@ for (const q of queues) {
 recordClosures(
   db,
   board.cards.filter((c) => c.merged_ts).map((c) => [c.id, c.merged_ts * 1000]),
+  Date.now(),
+);
+recordStarts(
+  db,
+  (dispatch?.alive ? dispatch.workers : [])
+    .filter((w) => w.mode === "work")
+    .map((w) => [w.id, Date.parse(w.started_at)]),
   Date.now(),
 );
 const path = db.prepare("INSERT OR IGNORE INTO paths VALUES(?,?)");

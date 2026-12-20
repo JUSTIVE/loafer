@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<24d875c3579e6f7892cd94251255c6a2>>
+ * @generated SignedSource<<831174e44ee7fb74ba847a0ed016455f>>
  * @lightSyntaxTransform
  */
 
@@ -33,6 +33,7 @@ export type BoardData_importedTicket$data = {
   } | {
     readonly __typename: "ImportedActive";
     readonly stage: ImportedActiveStage;
+    readonly startedAt: number | null | undefined;
   } | {
     // This will never be '%other', but we need some
     // value in case none of the concrete values match.
@@ -164,6 +165,13 @@ return {
                   "kind": "ScalarField",
                   "name": "stage",
                   "storageKey": null
+                },
+                {
+                  "alias": null,
+                  "args": null,
+                  "kind": "ScalarField",
+                  "name": "startedAt",
+                  "storageKey": null
                 }
               ],
               "type": "ImportedActive",
@@ -274,6 +282,6 @@ return {
 };
 })();
 
-(node as any).hash = "a9b3c7c39977bf98dc22a6cc5a7c9e83";
+(node as any).hash = "f35c1dd692baf372374d0949a81706db";
 
 export default node;

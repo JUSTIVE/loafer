@@ -120,6 +120,7 @@ function row(t: Data): Ticket & { id: number } {
         return {
           ...item,
           column: p.stage,
+          startedAt: opt(p.startedAt),
           status: p.stage === "ready" || p.stage === "arch" ? "queued" : p.stage,
           gateOrder: merge?.position,
           gate,

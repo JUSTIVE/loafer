@@ -23,6 +23,17 @@ export function recordClosures(db, merges, now) {
   db.exec(`DELETE FROM closures WHERE code NOT IN (SELECT code FROM items WHERE ${ARCHIVED})`);
 }
 
+export function recordStarts(db, workers, now) {
+  db.exec("CREATE TABLE IF NOT EXISTS starts(code TEXT PRIMARY KEY,at INTEGER NOT NULL)");
+  const started = db.prepare("INSERT OR REPLACE INTO starts VALUES(?,?)");
+  db.exec("DELETE FROM starts WHERE code NOT IN (SELECT code FROM items WHERE stage='running')");
+  for (const [code, at] of workers) if (Number.isFinite(at)) started.run(code, at);
+  db.prepare(
+    "INSERT OR IGNORE INTO starts SELECT items.code,? FROM items JOIN previous USING(code) WHERE items.stage='running' AND previous.stage<>'running'",
+  ).run(now);
+  db.exec("DELETE FROM starts WHERE code NOT IN (SELECT code FROM items WHERE stage='running')");
+}
+
 export function openSnapshots() {
   const opened = new Map();
   return {
@@ -48,7 +59,7 @@ function lazy(read) {
 const hasTable = (db, name) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name);
 
-function phase(t) {
+function phase(t, startedAt) {
   switch (t.stage) {
     case "done":
       return { __typename: "Completed", result: t.result };
@@ -57,7 +68,7 @@ function phase(t) {
     case "canceled":
       return { __typename: "Canceled", reason: t.canceled };
     default:
-      return { __typename: "ImportedActive", stage: t.stage };
+      return { __typename: "ImportedActive", stage: t.stage, startedAt };
   }
 }
 
@@ -76,6 +87,14 @@ function ticketReader(db, key) {
       new Map(
         hasTable(db, "closures")
           ? db.prepare("SELECT code,at FROM closures").all().map(({ code, at }) => [code, at])
+          : [],
+      ),
+  );
+  const starts = lazy(
+    () =>
+      new Map(
+        hasTable(db, "starts")
+          ? db.prepare("SELECT code,at FROM starts").all().map(({ code, at }) => [code, at])
           : [],
       ),
   );
@@ -111,7 +130,7 @@ function ticketReader(db, key) {
         __typename: "ImportedTicket",
         id: key + ":" + row.code,
         number: row.id,
-        importedPhase: phase(row),
+        importedPhase: phase(row, () => starts().get(row.code)),
         briefPreview: row.brief?.slice(0, 240),
         closedAt: () => closures().get(row.code),
         mergePosition: () => mergePositions().get(row.id),

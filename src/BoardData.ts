@@ -265,6 +265,7 @@ export const importedTicket = graphql`
       }
       ... on ImportedActive {
         stage
+        startedAt
       }
     }
     pathSummary {

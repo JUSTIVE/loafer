@@ -551,6 +551,28 @@ test("closures keep merge times, stamp unmerged transitions once, and drop reope
   db.close();
 });
 
+test("running tickets take the worker start, then the observed entry, and lose it when they leave", async () => {
+  const { recordStarts } = await import("./importedProject.js");
+  const db = new DatabaseSync(":memory:");
+  db.exec(`
+    CREATE TABLE items(code TEXT,stage TEXT);
+    CREATE TABLE previous(code TEXT,stage TEXT);
+    INSERT INTO items VALUES ('worker','running'),('manual','running'),('unknown','running'),('queued','queued');
+    INSERT INTO previous VALUES ('worker','running'),('manual','ready'),('unknown','running'),('queued','running');
+  `);
+  const starts = () =>
+    Object.fromEntries(db.prepare("SELECT code,at FROM starts").all().map((r) => [r.code, r.at]));
+  recordStarts(db, [["worker", 50], ["queued", 60]], 100);
+  assert.deepEqual(starts(), { worker: 50, manual: 100 });
+  db.exec("UPDATE previous SET stage='running'");
+  recordStarts(db, [["worker", 150]], 200);
+  assert.deepEqual(starts(), { worker: 150, manual: 100 });
+  db.exec("UPDATE items SET stage='blocked' WHERE code='manual'");
+  recordStarts(db, [], 300);
+  assert.deepEqual(starts(), { worker: 150 });
+  db.close();
+});
+
 test("invalid run, gate, and replacement graphs roll back atomically", () => {
   const before = read();
   const task = {

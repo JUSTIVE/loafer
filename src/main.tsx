@@ -17,6 +17,7 @@ import {
   projectKey,
   roche,
 } from "./relay";
+import { RunningTime } from "./RunningTime";
 import { TicketDetail } from "./TicketDetail";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
@@ -407,7 +408,7 @@ function App() {
         : Array.from(path)
             .slice(0, Math.ceil(Array.from(path).length / 2))
             .join("").length;
-    const owner = t.agent || (t.startedAt ? "Codex" : t.auto ? "자동 투입" : "미지정");
+    const owner = t.agent || (t.startedAt && !t.imported ? "Codex" : t.auto ? "자동 투입" : "미지정");
     const rank = t.priority ?? 9;
     const more = (n: number) => (n > 1 ? <em className="more">+{n - 1}</em> : null);
     return (
@@ -489,7 +490,8 @@ function App() {
               {t.mergeCommit.slice(0, 8)}
             </small>
           )}
-          {since && s !== "merging" && (
+          {t.startedAt && s === "running" && <RunningTime startedAt={t.startedAt} />}
+          {since && s !== "merging" && s !== "running" && (
             <small>
               <Clock3 />
               {elapsed < 1 ? "1분 미만" : elapsed + "분"}

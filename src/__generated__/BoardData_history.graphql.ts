@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<9b8495e02c35bad6129ae863f4b31bb7>>
+ * @generated SignedSource<<6277d6e0025d7d9cb0f4ec465b9363de>>
  * @lightSyntaxTransform
  */
 
@@ -44,6 +44,7 @@ export type BoardData_history$data = {
       } | {
         readonly __typename: "ImportedActive";
         readonly stage: ImportedActiveStage;
+        readonly startedAt: number | null | undefined;
       } | {
         // This will never be '%other', but we need some
         // value in case none of the concrete values match.
@@ -310,6 +311,13 @@ return {
                               "args": null,
                               "kind": "ScalarField",
                               "name": "stage",
+                              "storageKey": null
+                            },
+                            {
+                              "alias": null,
+                              "args": null,
+                              "kind": "ScalarField",
+                              "name": "startedAt",
                               "storageKey": null
                             }
                           ],

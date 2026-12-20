@@ -94,7 +94,7 @@ type ImportedTicket implements Ticket & Node {
 type ImportedPathSummary { first: String count: Int! }
 union ImportedPhase = ImportedActive | Blocked | Completed | Canceled
 enum ImportedActiveStage { queued ready arch running merging }
-type ImportedActive { stage: ImportedActiveStage! }
+type ImportedActive { stage: ImportedActiveStage! startedAt: Float }
 enum ImportedMergeState { gate gated merge }
 type ImportedMergePosition { position: Int! state: ImportedMergeState slot: Int }
 type Menu implements Node { id: ID! name: String! area: String! }

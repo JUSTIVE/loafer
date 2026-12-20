@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<e9b054cbf029fcdf8a370ef48cee8ad1>>
+ * @generated SignedSource<<713a2f1c4ec2c14d11dba8cbe7f4bbb8>>
  * @lightSyntaxTransform
  */
 
@@ -79,6 +79,7 @@ export type BoardData_project$data = {
         } | {
           readonly __typename: "ImportedActive";
           readonly stage: ImportedActiveStage;
+          readonly startedAt: number | null | undefined;
         } | {
           // This will never be '%other', but we need some
           // value in case none of the concrete values match.
@@ -144,6 +145,7 @@ export type BoardData_project$data = {
     } | {
       readonly __typename: "ImportedActive";
       readonly stage: ImportedActiveStage;
+      readonly startedAt: number | null | undefined;
     } | {
       // This will never be '%other', but we need some
       // value in case none of the concrete values match.
@@ -612,7 +614,8 @@ v28 = {
               "kind": "ScalarField",
               "name": "stage",
               "storageKey": null
-            }
+            },
+            (v16/*:: as any*/)
           ],
           "type": "ImportedActive",
           "abstractKey": null

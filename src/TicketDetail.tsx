@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { X, Pencil } from "lucide-react";
 import type { Ticket } from "./main";
 import { labels } from "../model";
+import { runningTime } from "./RunningTime";
 import { uid } from "./Decisions";
 import { fetchImportedDetails } from "./relay";
 type Row = Ticket & { id: number };
@@ -93,7 +94,8 @@ export function TicketDetail({
     ["잠금 대기", ids(t.fileDeps)],
     ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
     ["쓰기 범위", (full?.paths ?? t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
-    ["담당", t.agent || (t.startedAt ? "Codex" : "")],
+    ["진행 시작", t.status === "running" && t.startedAt ? runningTime(t.startedAt, Date.now()) : ""],
+    ["담당", t.agent || (t.startedAt && !t.imported ? "Codex" : "")],
     ["로컬 브랜치", t.localBranch],
     ["병합 커밋", t.mergeCommit],
     ["병합", t.mergeWait],

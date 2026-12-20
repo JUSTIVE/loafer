@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<0f51d3a1f2d96b3af159950b10890aef>>
+ * @generated SignedSource<<54dd1d3f226d220d33ca122ad52ddd60>>
  * @lightSyntaxTransform
  */
 
@@ -49,6 +49,7 @@ export type BoardDataHistoryPageQuery$data = {
           } | {
             readonly __typename: "ImportedActive";
             readonly stage: ImportedActiveStage;
+            readonly startedAt: number | null | undefined;
           } | {
             // This will never be '%other', but we need some
             // value in case none of the concrete values match.
@@ -311,6 +312,13 @@ v17 = {
                   "kind": "ScalarField",
                   "name": "stage",
                   "storageKey": null
+                },
+                {
+                  "alias": null,
+                  "args": null,
+                  "kind": "ScalarField",
+                  "name": "startedAt",
+                  "storageKey": null
                 }
               ],
               "type": "ImportedActive",
@@ -567,12 +575,12 @@ return {
     ]
   },
   "params": {
-    "cacheID": "491bc39f2d349a8edf1de7576b2c274e",
+    "cacheID": "e1b230026e631eb41f010cc37aaef5ea",
     "id": null,
     "metadata": {},
     "name": "BoardDataHistoryPageQuery",
     "operationKind": "query",
-    "text": "query BoardDataHistoryPageQuery(\n  $key: ID!\n  $after: String!\n) {\n  project(key: $key) {\n    ticketHistory(first: 600, after: $after) {\n      totalCount\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      edges {\n        cursor\n        node {\n          __typename\n          id\n          number\n          code\n          title\n          area\n          priority\n          note\n          dependencies {\n            __typename\n            id\n            number\n          }\n          ... on Ticket {\n            __isTicket: __typename\n            ... on ImportedTicket {\n              closedAt\n              mergePosition {\n                position\n                state\n                slot\n              }\n              importedPhase {\n                __typename\n                ... on Blocked {\n                  reason\n                }\n                ... on Canceled {\n                  reason\n                }\n                ... on Completed {\n                  result\n                }\n                ... on ImportedActive {\n                  stage\n                }\n              }\n              pathSummary {\n                first\n                count\n              }\n              fileDependencies {\n                id\n                number\n              }\n              agent\n              briefPreview\n              archNote\n              mergeCondition\n              decisionRef\n              worktree\n            }\n          }\n        }\n      }\n    }\n    id\n  }\n}\n"
+    "text": "query BoardDataHistoryPageQuery(\n  $key: ID!\n  $after: String!\n) {\n  project(key: $key) {\n    ticketHistory(first: 600, after: $after) {\n      totalCount\n      pageInfo {\n        hasNextPage\n        endCursor\n      }\n      edges {\n        cursor\n        node {\n          __typename\n          id\n          number\n          code\n          title\n          area\n          priority\n          note\n          dependencies {\n            __typename\n            id\n            number\n          }\n          ... on Ticket {\n            __isTicket: __typename\n            ... on ImportedTicket {\n              closedAt\n              mergePosition {\n                position\n                state\n                slot\n              }\n              importedPhase {\n                __typename\n                ... on Blocked {\n                  reason\n                }\n                ... on Canceled {\n                  reason\n                }\n                ... on Completed {\n                  result\n                }\n                ... on ImportedActive {\n                  stage\n                  startedAt\n                }\n              }\n              pathSummary {\n                first\n                count\n              }\n              fileDependencies {\n                id\n                number\n              }\n              agent\n              briefPreview\n              archNote\n              mergeCondition\n              decisionRef\n              worktree\n            }\n          }\n        }\n      }\n    }\n    id\n  }\n}\n"
   }
 };
 })();
