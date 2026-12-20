@@ -124,6 +124,36 @@ for _, item := range snapWait.ByID {
 }
 failed := map[string]bool{}""")
 edit("cmd/dispatchd/prompt.go", "아래 (a)~(e) 중 하나", "선행 병합만 기다리면 q block ID --hold --wait-for 선행ID,선행ID --on 사유 를 사용한다. 사람·도구 대기에는 --wait-for를 쓰지 않는다. 그 외에는 아래 (a)~(e) 중 하나")
+for name in ("architect.go", "architect_test.go"):
+    shutil.copy(here / name, "cmd/dispatchd/" + name)
+edit(daemon, "if chosen == nil {\n\t\t\tbreak\n\t\t}\n\t\tif err := d.launch(ctx", """if a:=d.nextArchitect(snap,failed); a!=nil && (chosen==nil || queue.DispatchLess(a,chosen.Item)) {
+ if err:=d.launchReview(ctx,a,ModeArchitect);err!=nil {failed[a.ID]=true;d.logf("%s 설계 검토 투입 실패: %v",a.ID,err)}
+ continue
+}
+if chosen==nil {break}
+if err := d.launch(ctx""")
+edit(daemon, "func (d *Daemon) launchTriage(ctx context.Context, item *queue.Item) error {", """func (d *Daemon) launchTriage(ctx context.Context,item *queue.Item) error {return d.launchReview(ctx,item,ModeTriage)}
+func (d *Daemon) launchReview(ctx context.Context,item *queue.Item,mode WorkerMode) error {""")
+anchor = "prompt := buildTriagePrompt(d.cfg.MainRepo, id, blockedOn, workLogPath, showOut)"
+edit(daemon, anchor, anchor + """
+if mode==ModeArchitect {
+ if err!=nil{return err}
+ hash=archHash(item)
+ triageLogPath=filepath.Join(d.cfg.WorkerLogsDir,id+".architect.log")
+ prompt=d.architectPrompt(id,showOut)
+}""")
+import re
+src = Path(daemon).read_text()
+edit(daemon, re.search(r"Mode:\s+ModeTriage,",src).group(), "Mode: mode,")
+edit(daemon, 'd.logf("분류 투입 %s (%s) pid=%d", id, item.Queue, ws.PID)', 'd.logf("%s 투입 %s (%s) pid=%d", mode,id,item.Queue,ws.PID)')
+edit(daemon, "else if res.Mode == ModeTriage {", """else if res.Mode==ModeArchitect {
+ if it,ok:=snap.ByID[res.ID];ok {
+ outcome=string(it.Status)
+ if it.Status==queue.StatusQueued && it.Get("arch")=="pending" {
+ if err:=recordTriageAttempt(d.cfg.TriageStateFile,"arch:"+res.ID,res.BlockedOnHash,res.FinishedAt);err!=nil{d.logf("검토 기록 실패: %v",err)}
+ }
+ }
+} else if res.Mode == ModeTriage {""")
 shutil.copy(here / "wait_locks.go", "internal/queue/loafer_wait_locks.go")
 shutil.copy(here / "wait_locks_test.go", "internal/queue/loafer_wait_locks_test.go")
 edit(

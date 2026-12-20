@@ -35,6 +35,10 @@ case "${DISPATCH_MODE:?}" in
             (literal "/dev/null"))' \
       "$HOME/.local/bin/codex" "${args[@]}" "$prompt" </dev/null
     ;;
+  architect)
+    args+=(--sandbox workspace-write --add-dir "$queue" --add-dir "$logs"
+           --cd "$profile/triage-work" --skip-git-repo-check)
+    ;;
   triage)
     args+=(--sandbox workspace-write --add-dir "$queue" --add-dir "$logs"
            --cd "$profile/triage-work" --skip-git-repo-check)
