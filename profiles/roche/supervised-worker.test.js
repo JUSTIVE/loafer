@@ -13,7 +13,7 @@ const script = (path, body) => {
   chmodSync(path, 0o755)
 }
 
-const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.txt; git add work.txt; git commit -qm work" }) => {
+const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.txt; git add work.txt; git commit -qm work", astra = implement, hands = "deepseek" }) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "supervised-")))
   const at = (...parts) => join(root, ...parts)
   for (const dir of ["repo/tools/queue", "queue", "wt/T-1", "wt/_logs/dispatchd", "wt/_locks", "profile/triage-work"])
@@ -39,6 +39,7 @@ esac`,
   script(
     at("codex"),
     `[[ "$*" == *gpt-6.3-astra* ]] || exit 2
+[[ "$*" != *'model_reasoning_effort="low"'* ]] || exec "${at("astra")}" "\${@: -1}"
 while [[ "$1" != --output-last-message && $# -gt 0 ]]; do shift; done
 out=$2
 n=$(($(cat "$Q_QUEUE_DIR/n" 2>/dev/null || echo 0) + 1)); echo $n > "$Q_QUEUE_DIR/n"
@@ -58,8 +59,10 @@ cat "$Q_QUEUE_DIR/reply-$n"
   for (const name of ["claude", "codex"]) script(at(`profile/${name}-worker`), `echo ${name}-worker`)
   writeFileSync(at("profile/supervisor"), supervisor)
   script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
+  script(at("astra"), `echo "$1" > "$ROCHE_WT_ROOT/_logs/astra-prompt"\n${astra}`)
   const env = {
     ...process.env,
+    ROCHE_IMPLEMENTERS: hands,
     GIT_AUTHOR_NAME: "t",
     GIT_AUTHOR_EMAIL: "t@t",
     GIT_COMMITTER_NAME: "t",
@@ -265,4 +268,46 @@ test("leaves the worktree as it was when main conflicts", { skip }, () => {
   assert.equal(t.run().status, 0)
   assert.equal(t.read("queue/state"), " M own.txt\n?? draft.txt\n")
   assert.equal(readFileSync(t.at("wt/T-1", "own.txt"), "utf8"), "own edited\n")
+})
+
+test("Astra implements on low effort without writing the queue", { skip }, () => {
+  const t = setup({
+    hands: "astra",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    astra: `"$ROCHE_MAIN_REPO/tools/queue/q" submit T-1
+[[ "$(git remote get-url --push origin)" == /dev/null/x ]] || exit 9
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  execFileSync("git", ["remote", "add", "origin", "git@github.com:x"], { cwd: t.at("wt/T-1") })
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.match(t.read("wt/_logs/astra-prompt"), /ticket body/)
+  assert.equal(t.read("queue/calls"), "submit\n")
+  assert.match(execFileSync("git", ["log", "--oneline"], { cwd: t.at("wt/T-1"), encoding: "utf8" }), /work/)
+})
+
+test("gives a ticket to the implementer with fewer tickets in progress", { skip }, () => {
+  const t = setup({ hands: "deepseek astra", replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"] })
+  mkdirSync(t.at("wt/_logs/dispatchd/T-2.supervise"))
+  writeFileSync(t.at("wt/_logs/dispatchd/T-2.supervise/implementer"), "deepseek\n")
+  assert.equal(t.run().status, 0)
+  assert.ok(existsSync(t.at("wt/_logs/astra-prompt")))
+  assert.equal(existsSync(t.at("queue/work-prompt")), false)
+})
+
+for (const [why, implement] of [
+  ["limit", 'echo "Error: usage limit reached"; exit 1'],
+  ["crash", 'echo "Error: Failed to execute statement"; exit 1'],
+])
+test(`hands the ticket to Astra after a DeepSeek ${why}`, { skip }, () => {
+  const t = setup({
+    hands: "deepseek astra",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement,
+    astra: "echo done >> work.txt; git add work.txt; git commit -qm work",
+  })
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.match(t.read("wt/_logs/astra-prompt"), /도중에 끊겼습니다/)
+  assert.equal(t.read("queue/calls"), "submit\n")
 })
