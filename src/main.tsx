@@ -19,6 +19,7 @@ import {
 } from "./relay";
 import { RunningTime } from "./RunningTime";
 import { TicketDetail } from "./TicketDetail";
+import { closeOnScrim } from "./scrim";
 import { Decisions, uid } from "./Decisions";
 import { Command as Palette } from "cmdk";
 import React, { useState } from "react";
@@ -787,9 +788,7 @@ function App() {
             if (el && !el.open) el.showModal();
           }}
           onCancel={() => setPalette(false)}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setPalette(false);
-          }}
+          {...closeOnScrim(() => setPalette(false))}
         >
           <Palette loop label="명령 및 티켓 검색">
             <div className="palette-input">
@@ -1174,6 +1173,7 @@ function App() {
             if (el && !el.open) el.showModal();
           }}
           onCancel={() => open(null)}
+          {...closeOnScrim(() => open(null))}
         >
           <form
             onSubmit={(e) => {

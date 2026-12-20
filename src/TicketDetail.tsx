@@ -1,3 +1,4 @@
+import { closeOnScrim } from "./scrim";
 import { TicketCode, TicketRef } from "./Insights";
 import { useEffect, useState } from "react";
 import { X, Pencil } from "lucide-react";
@@ -128,6 +129,7 @@ export function TicketDetail({
         if (el && !el.open) el.showModal();
       }}
       onCancel={close}
+      {...closeOnScrim(close)}
     >
       <div className="line detail-header">
         <code>
