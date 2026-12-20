@@ -65,6 +65,7 @@ cat "$Q_QUEUE_DIR/reply-$n"
     ROCHE_CLAUDE_BIN: at("claude"),
     ROCHE_CODEX_BIN: at("codex"),
     ROCHE_OPENCODE_BIN: at("opencode"),
+    ROCHE_OPENCODE_RETRY_SECONDS: "0",
     ROCHE_SUPERVISE_ROUNDS: "2",
     DISPATCH_MODE: "work",
     DISPATCH_QUEUE: "web",
@@ -160,4 +161,22 @@ test(`architect, triage and QA tickets go to ${supervisor}`, { skip }, () => {
     const result = spawnSync(t.at("profile/supervised-worker"), { env: { ...t.env, ...extra }, encoding: "utf8", cwd: t.at("wt/T-1") })
     assert.equal(result.stdout, `${supervisor}-worker\n`)
   }
+})
+
+test("retries an OpenCode crash without spending a review", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement: `[[ -e "$Q_QUEUE_DIR/crashed" ]] || { touch "$Q_QUEUE_DIR/crashed"; echo "Error: UnexpectedStatus: 500"; exit 1; }
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/calls"), "submit\n")
+  assert.equal(t.read("queue/n").trim(), "2")
+})
+
+test("waits instead of reviewing when OpenCode keeps crashing", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY"], implement: 'echo "Error: Failed to execute statement"; exit 1' })
+  assert.equal(t.run().status, 75)
+  assert.equal(t.read("queue/calls"), "")
+  assert.equal(t.read("queue/n").trim(), "1")
 })

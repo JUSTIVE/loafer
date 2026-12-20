@@ -128,15 +128,25 @@ supervisor() {
   mv "$out.part" "$out"
 }
 
+# Every OpenCode process shares one SQLite file, so simultaneous starts can fail on its lock.
+opencode_crashed() {
+  tail -c 4096 "$1" | /usr/bin/grep -Eqi 'UnexpectedStatus: 5[0-9][0-9]|Failed to execute statement|database is locked'
+}
+
 implementer() {
-  local out=$1 rc
+  local out=$1 rc try
   local -x PATH="$profile/search-bin:$PATH"
   export OPENCODE_CONFIG_CONTENT='{"permission":{"bash":{"*":"allow","*queue/q submit*":"deny","*queue/q block*":"deny","*queue/q done*":"deny","*queue/q edit*":"deny","*queue/q unblock*":"deny","*queue/q start*":"deny","*git push*":"deny","*git stash*":"deny","*wt.sh*":"deny","grep -r*":"deny","grep -R*":"deny","grep --recursive*":"deny","grep --dereference-recursive*":"deny"}}}'
-  boxed 5400 "$HOME/.local/share/opencode" "$HOME/.cache/opencode" \
-    "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$2" </dev/null > >(tee "$out") 2>&1
-  rc=$?
-  sleep 1
-  say "DeepSeek 종료 rc=$rc"
+  for try in 1 2 3 4 5; do
+    boxed 5400 "$HOME/.local/share/opencode" "$HOME/.cache/opencode" \
+      "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$2" </dev/null > >(tee "$out") 2>&1
+    rc=$?
+    sleep 1
+    say "DeepSeek 종료 rc=$rc"
+    ((rc != 0 && rc != 124)) && opencode_crashed "$out" || break
+    ((try < 5)) || provider_wait OpenCode
+    sleep "${ROCHE_OPENCODE_RETRY_SECONDS:-$((try * 15 + RANDOM % 20))}"
+  done
   if ((rc != 0 && rc != 124)) && limit_error "$out"; then provider_wait DeepSeek; fi
   ((rc == 0)) || printf '\n구현자 실행이 rc=%s로 끝남(124는 시간 초과).\n' "$rc" >>"$out"
 }
