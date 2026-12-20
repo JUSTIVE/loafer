@@ -50,3 +50,22 @@ func TestOtherHoldersKeepTheirLocks(t *testing.T) {
 		t.Error("a running ticket lost its lock")
 	}
 }
+
+func TestMergeWaitFinished(t *testing.T) {
+	for _, tc := range []struct {
+		wait   []string
+		status Status
+		want   bool
+	}{
+		{nil, StatusDone, false}, {[]string{"W-1"}, StatusDone, true}, {[]string{"W-1", "W-2"}, StatusMerging, false}, {[]string{"W-1"}, StatusCanceled, false}, {[]string{"W-1", "missing"}, StatusDone, false}, {[]string{"web/a.ts"}, StatusDone, false},
+	} {
+		w := waitLockItem("W-3", StatusBlocked)
+		w.Hold = true
+		w.WaitFor = tc.wait
+		w.Deps = []string{"W-2"}
+		s := grabSnapshot([]*Item{w, waitLockItem("W-1", StatusDone), waitLockItem("W-2", tc.status)}, true)
+		if s.MergeWaitFinished(w) != tc.want {
+			t.Fatal(tc)
+		}
+	}
+}

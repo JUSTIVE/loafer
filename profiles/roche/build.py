@@ -113,6 +113,17 @@ shutil.copy(here / "scopes_test.go", "internal/queue/loafer_scopes_test.go")
 shutil.copy(here / "functions.go", "cmd/q/loafer_functions.go")
 shutil.copy(here / "overlap.go", "internal/queue/loafer_overlap.go")
 shutil.copy(here / "overlap_test.go", "internal/queue/loafer_overlap_test.go")
+shutil.copy(here / "release_wait.go", "cmd/q/release_wait.go")
+edit("cmd/q/main_run_overlaps.go", 'case "doctor":', 'case "release-wait":\nreleaseWait(p.Arg(1))\ncase "doctor":')
+edit(daemon, "failed := map[string]bool{}", """snapWait := d.loadSnapshot()
+for _, item := range snapWait.ByID {
+ if d.cfg.QueueSet[item.Queue] && snapWait.MergeWaitFinished(item) {
+  if _,busy:=d.workers[item.ID]; busy {continue}
+  if out,err:=runQ(d.cfg,"release-wait",item.ID);err!=nil {d.logf("%s 보류 해제 실패: %v",item.ID,err)} else if strings.TrimSpace(out)!="" {d.logf("%s 선행 병합 완료로 보류 해제",item.ID)}
+ }
+}
+failed := map[string]bool{}""")
+edit("cmd/dispatchd/prompt.go", "아래 (a)~(e) 중 하나", "선행 병합만 기다리면 q block ID --hold --wait-for 선행ID,선행ID --on 사유 를 사용한다. 사람·도구 대기에는 --wait-for를 쓰지 않는다. 그 외에는 아래 (a)~(e) 중 하나")
 shutil.copy(here / "wait_locks.go", "internal/queue/loafer_wait_locks.go")
 shutil.copy(here / "wait_locks_test.go", "internal/queue/loafer_wait_locks_test.go")
 edit(
