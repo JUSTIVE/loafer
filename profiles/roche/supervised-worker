@@ -67,18 +67,31 @@ silent_for() {
   echo $(($(date +%s) - touched))
 }
 
+# Gates queue for one shared slot, often longer than the stall limit and without any log output.
+gate_under() {
+  ps -Ao pid=,ppid=,command= | awk -v root="$1" '
+    { parent[$1] = $2; if (/gate_lock\.ts/) gates[$1] }
+    END { for (p in gates) for (q = p; q > 1; q = parent[q]) if (q == root) found = 1; exit !found }'
+}
+
 # dispatchd kills only this process, so every step ends itself once the script is gone.
 guarded() {
-  local limit=$1 left=$((budget - SECONDS)) pid rc began
+  local limit=$1 left=$((budget - SECONDS)) pid rc began looked
   shift
   ((left > 60)) || block "감독 워커 시간 예산 초과. 작업은 $worktree 에 남아 있음. 로그 $run.last"
   ((limit < left)) || limit=$left
   timeout --kill-after=20 "$limit" "$@" <&0 &
   pid=$!
   began=$(date +%s)
+  looked=$began
   (while kill -0 $$ 2>/dev/null && kill -0 "$pid" 2>/dev/null; do
     sleep 2
-    if [[ -n "${watched:-}" ]] && (($(silent_for "$watched" "$began") >= stall)); then
+    [[ -n "${watched:-}" ]] || continue
+    if (($(date +%s) - looked >= stall / 20)); then
+      looked=$(date +%s)
+      ! gate_under "$pid" || began=$looked
+    fi
+    if (($(silent_for "$watched" "$began") >= stall)); then
       touch "$watched.stalled"
       break
     fi

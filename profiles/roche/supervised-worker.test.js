@@ -207,3 +207,15 @@ echo done >> work.txt; git add work.txt; git commit -qm work`,
   assert.equal(t.run().status, 0)
   assert.equal(t.read("queue/runs"), "run\n")
 })
+
+test("leaves a silent implementer alone while it waits for a gate", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement: `echo run >> "$Q_QUEUE_DIR/runs"
+(bash -c 'sleep 20; :' tools/gate_lock.ts)
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "8"
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/runs"), "run\n")
+})
