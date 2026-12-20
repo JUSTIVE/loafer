@@ -27,6 +27,7 @@ model=${ROCHE_SUPERVISOR_MODEL:-$default_model}
 deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
 rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
 budget=${ROCHE_SUPERVISE_SECONDS:-13800}
+stall=${ROCHE_STALL_SECONDS:-1200}
 temp_dir=$(cd "${TMPDIR:-/tmp}" && pwd -P)
 git_dir=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir) || exit 1
 run=$logs/dispatchd/$id.supervise
@@ -59,15 +60,29 @@ limit_error() {
     /usr/bin/grep -Eq 'hit your .*limit|usage limit|rate limit|quota|insufficient (balance|credit|funds)|invalid api key|unauthorized|not logged in|please run /login|failed to authenticate|authentication_error|overloaded|model unavailable'
 }
 
+silent_for() {
+  local touched
+  touched=$(/usr/bin/stat -f %m "$1" 2>/dev/null || echo 0)
+  ((touched > $2)) || touched=$2
+  echo $(($(date +%s) - touched))
+}
+
 # dispatchd kills only this process, so every step ends itself once the script is gone.
 guarded() {
-  local limit=$1 left=$((budget - SECONDS)) pid rc
+  local limit=$1 left=$((budget - SECONDS)) pid rc began
   shift
   ((left > 60)) || block "감독 워커 시간 예산 초과. 작업은 $worktree 에 남아 있음. 로그 $run.last"
   ((limit < left)) || limit=$left
   timeout --kill-after=20 "$limit" "$@" <&0 &
   pid=$!
-  (while kill -0 $$ 2>/dev/null && kill -0 "$pid" 2>/dev/null; do sleep 2; done; kill -TERM "$pid" 2>/dev/null) >/dev/null 2>&1 </dev/null &
+  began=$(date +%s)
+  (while kill -0 $$ 2>/dev/null && kill -0 "$pid" 2>/dev/null; do
+    sleep 2
+    if [[ -n "${watched:-}" ]] && (($(silent_for "$watched" "$began") >= stall)); then
+      touch "$watched.stalled"
+      break
+    fi
+  done; kill -TERM "$pid" 2>/dev/null) >/dev/null 2>&1 </dev/null &
   wait "$pid"
   rc=$?
   return "$rc"
@@ -134,16 +149,23 @@ opencode_crashed() {
 }
 
 implementer() {
-  local out=$1 rc try
+  local out=$1 rc try resume= watched=$1
   local -x PATH="$profile/search-bin:$PATH"
   export OPENCODE_CONFIG_CONTENT='{"permission":{"bash":{"*":"allow","*queue/q submit*":"deny","*queue/q block*":"deny","*queue/q done*":"deny","*queue/q edit*":"deny","*queue/q unblock*":"deny","*queue/q start*":"deny","*git push*":"deny","*git stash*":"deny","*wt.sh*":"deny","grep -r*":"deny","grep -R*":"deny","grep --recursive*":"deny","grep --dereference-recursive*":"deny"}}}'
   for try in 1 2 3 4 5; do
+    rm -f "$out.stalled"
     boxed 5400 "$HOME/.local/share/opencode" "$HOME/.cache/opencode" \
-      "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$2" </dev/null > >(tee "$out") 2>&1
+      "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$2$resume" </dev/null > >(tee "$out") 2>&1
     rc=$?
     sleep 1
     say "DeepSeek 종료 rc=$rc"
-    ((rc != 0 && rc != 124)) && opencode_crashed "$out" || break
+    if [[ -e "$out.stalled" ]]; then
+      rm -f "$out.stalled"
+      say "DeepSeek 로그가 ${stall}초 동안 멈춰 다시 실행"
+    elif ((rc == 0 || rc == 124)) || ! opencode_crashed "$out"; then
+      break
+    fi
+    resume=$'\n\n앞선 실행이 도중에 끊겼습니다. git status와 git diff로 남은 작업을 확인하고 이어서 하세요.'
     ((try < 5)) || provider_wait OpenCode
     sleep "${ROCHE_OPENCODE_RETRY_SECONDS:-$((try * 15 + RANDOM % 20))}"
   done

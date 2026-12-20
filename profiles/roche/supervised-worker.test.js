@@ -180,3 +180,30 @@ test("waits instead of reviewing when OpenCode keeps crashing", { skip }, () => 
   assert.equal(t.read("queue/calls"), "")
   assert.equal(t.read("queue/n").trim(), "1")
 })
+
+test("restarts an implementer whose log goes silent", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement: `[[ -e "$Q_QUEUE_DIR/hung" ]] || { echo $$ > "$Q_QUEUE_DIR/hung"; echo started; trap "" TERM; while :; do sleep 1; done; }
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "5"
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.throws(() => process.kill(Number(t.read("queue/hung")), 0))
+  assert.match(t.read("queue/work-prompt"), /도중에 끊겼습니다/)
+  assert.equal(t.read("queue/calls"), "submit\n")
+  assert.equal(t.read("queue/n").trim(), "2")
+})
+
+test("leaves a slow implementer alone while its log keeps moving", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement: `echo run >> "$Q_QUEUE_DIR/runs"
+for i in 1 2 3 4 5 6 7 8 9; do echo step $i; sleep 1; done
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "5"
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/runs"), "run\n")
+})
