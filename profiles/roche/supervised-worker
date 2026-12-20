@@ -48,6 +48,13 @@ provider_wait() {
   exit 75
 }
 
+# dispatchd pauses every ticket on exit 75, so a crash that is not a limit only requeues its own ticket.
+requeue() {
+  say "$1 오류가 이어져 이 티켓만 대기열로 되돌림"
+  "$q" retry-provider "$id" || exit 75
+  exit 0
+}
+
 block() {
   "$q" block "$id" --on "$1"
   finish 0
@@ -179,7 +186,7 @@ implementer() {
       break
     fi
     resume=$'\n\n앞선 실행이 도중에 끊겼습니다. git status와 git diff로 남은 작업을 확인하고 이어서 하세요.'
-    ((try < 5)) || provider_wait OpenCode
+    ((try < 5)) || requeue OpenCode
     sleep "${ROCHE_OPENCODE_RETRY_SECONDS:-$((try * 15 + RANDOM % 20))}"
   done
   if ((rc != 0 && rc != 124)) && limit_error "$out"; then provider_wait DeepSeek; fi

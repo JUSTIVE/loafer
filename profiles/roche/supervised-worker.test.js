@@ -31,6 +31,7 @@ const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.
 case $1 in
   show) echo "status: $(cat status)" ;;
   submit) echo submit >> calls; [[ -e reject ]] && { rm reject; echo "scope error"; exit 1; }; echo merging > status ;;
+  retry-provider) echo "retry-provider $2" >> calls; echo queued > status ;;
   block) echo "block $4" >> calls; echo blocked > status ;;
 esac`,
   )
@@ -178,11 +179,17 @@ echo done >> work.txt; git add work.txt; git commit -qm work`,
   assert.equal(t.read("queue/n").trim(), "2")
 })
 
-test("waits instead of reviewing when OpenCode keeps crashing", { skip }, () => {
+test("requeues only its own ticket when OpenCode keeps crashing", { skip }, () => {
   const t = setup({ replies: ["plan\nVERDICT: READY"], implement: 'echo "Error: Failed to execute statement"; exit 1' })
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/calls"), "retry-provider T-1\n")
+  assert.equal(t.read("queue/n").trim(), "1")
+})
+
+test("pauses dispatch on a DeepSeek limit", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY"], implement: 'echo "Error: usage limit reached"; exit 1' })
   assert.equal(t.run().status, 75)
   assert.equal(t.read("queue/calls"), "")
-  assert.equal(t.read("queue/n").trim(), "1")
 })
 
 test("restarts an implementer whose log goes silent", { skip }, () => {
