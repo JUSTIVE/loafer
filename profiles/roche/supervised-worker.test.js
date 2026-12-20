@@ -59,6 +59,10 @@ cat "$Q_QUEUE_DIR/reply-$n"
   script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
   const env = {
     ...process.env,
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
     ROCHE_MAIN_REPO: at("repo"),
     Q_QUEUE_DIR: at("queue"),
     ROCHE_WT_ROOT: at("wt"),
@@ -218,4 +222,40 @@ echo done >> work.txt; git add work.txt; git commit -qm work`,
   t.env.ROCHE_STALL_SECONDS = "8"
   assert.equal(t.run().status, 0)
   assert.equal(t.read("queue/runs"), "run\n")
+})
+
+const git = (t, ...args) =>
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: t.at("wt/T-1"), encoding: "utf8" })
+
+const behindMain = (t, mainFile) => {
+  git(t, "checkout", "-qb", "wt/T-1")
+  writeFileSync(t.at("wt/T-1", "own.txt"), "own\n")
+  git(t, "add", "own.txt")
+  git(t, "commit", "-qm", "own")
+  git(t, "checkout", "-q", "main")
+  writeFileSync(t.at("wt/T-1", mainFile), "from main\n")
+  git(t, "add", mainFile)
+  git(t, "commit", "-qm", "newer main")
+  git(t, "checkout", "-q", "wt/T-1")
+  writeFileSync(t.at("wt/T-1", "own.txt"), "own edited\n")
+  writeFileSync(t.at("wt/T-1", "draft.txt"), "draft\n")
+}
+
+const reportState = `git status --porcelain > "$Q_QUEUE_DIR/state"; git merge-base --is-ancestor main HEAD && echo current >> "$Q_QUEUE_DIR/state"
+git add own.txt draft.txt; git commit -qm work`
+
+test("moves a reused worktree onto main and keeps unfinished edits", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"], implement: reportState })
+  behindMain(t, "gate.txt")
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/state"), " M own.txt\n?? draft.txt\ncurrent\n")
+  assert.equal(t.read("queue/calls"), "submit\n")
+})
+
+test("leaves the worktree as it was when main conflicts", { skip }, () => {
+  const t = setup({ replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"], implement: reportState })
+  behindMain(t, "own.txt")
+  assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/state"), " M own.txt\n?? draft.txt\n")
+  assert.equal(readFileSync(t.at("wt/T-1", "own.txt"), "utf8"), "own edited\n")
 })

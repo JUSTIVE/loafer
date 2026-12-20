@@ -186,6 +186,29 @@ implementer() {
   ((rc == 0)) || printf '\n구현자 실행이 rc=%s로 끝남(124는 시간 초과).\n' "$rc" >>"$out"
 }
 
+# Reused worktrees keep the gate and rules of the main they were cut from.
+refresh() {
+  local old parked='' state=최신
+  git merge-base --is-ancestor main HEAD && return
+  ! "$q" show "$id" | /usr/bin/grep -q '^stacked_on:' || return
+  old=$(git rev-parse HEAD)
+  if [[ -n "$(git status --porcelain)" ]]; then
+    git ls-files -z --modified --deleted --others --exclude-standard |
+      git add --pathspec-from-file=- --pathspec-file-nul || { git reset -q; return; }
+    git -c core.hooksPath=/dev/null commit -qm "$id: 임시 보관" || { git reset -q; return; }
+    parked=1
+  fi
+  if ! git -c core.hooksPath=/dev/null rebase -q main; then
+    git rebase --abort
+    state="충돌로 예전 상태 유지"
+  fi
+  [[ -z "$parked" ]] || git reset -q HEAD~1
+  if [[ -d web/node_modules ]] && ! git diff --quiet "$old" HEAD -- web/bun.lock; then
+    (cd web && bun install --frozen-lockfile)
+  fi
+  say "main 반영: $state"
+}
+
 verdict() { sed -n 's/^[*`]*VERDICT: *\([A-Z]*\).*/\1/p' "$1" | tail -1; }
 
 common="검색은 현재 작업 트리 안에서 필요한 경로만 bgrep으로 지정하세요. 전체 작업 트리 상위 폴더와 .git은 검색하지 마세요. 저장소 루트는 $repo, 작업 worktree는 $worktree (브랜치 wt/$id)입니다. 빠진 지침과 설계 노트는 루트에서 읽고 큐 명령은 $q 절대 경로로 호출하세요. 이 티켓은 이미 배정되었으니 start나 new를 반복하지 마세요. push, GitHub PR, 강제 푸시, stash, 게이트·데몬 프로세스 종료는 금지입니다. web/src/core나 tools/level/webline을 바꿨다면 web 게이트와 별도로 worktree 루트에서 bun tools/level/webline/check.ts도 통과해야 합니다(병합 게이트가 검사합니다)."
@@ -223,6 +246,7 @@ for ((round = first; round <= rounds; round++)); do
   if [[ -f "$run/review-$round.md.part" && -f "$run/work-$round.log" ]] || [[ -f "$run/review-$round.md.trace" && -f "$run/work-$round.log" ]]; then
     say "기존 구현 검토 재개"
   else
+  refresh
   say "DeepSeek 구현 $round/$rounds"
   implementer "$run/work-$round.log" "당신은 로체 티켓 ${id}의 구현자입니다. $common
 아래 티켓 원문의 제출과 block 지시는 감독이 대신합니다. q submit과 q block은 실행하지 마세요.
