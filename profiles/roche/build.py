@@ -232,6 +232,10 @@ edit(
  files,narrowed=submittedScopes(ds.repoRoot,branch,oldWrites,files,narrowed)""",
 )
 shutil.copy(here / "local.go", "cmd/q/loafer_local.go")
+shutil.copy(here / "landing.go", "internal/gitx/landing.go")
+shutil.copy(here / "landing_test.go", "internal/gitx/landing_test.go")
+edit("cmd/merged/daemon.go", "type Daemon struct {", "type Daemon struct {\n landWait string")
+edit("cmd/merged/daemon.go", 'import (\n\t"fmt"', 'import (\n"loafer/roche/internal/gitx"\n\t"fmt"')
 edit(
     "cmd/q/write_run_edit.go",
     'case "done":',
@@ -282,7 +286,14 @@ block(
     "if gi.isolated {",
     "if err != nil {\n\t\t\t\treturn err\n\t\t\t}\n\t\t\td.job",
     """if !gi.isolated||gi.head==nil||gi.source==""{return fmt.Errorf("격리된 게이트 결과 필요")}
- if gitIn(MAIN,"status","--porcelain","--untracked-files=no").stdout!="" {return nil}
+ conflicts,err:=gitx.LandingConflicts(MAIN,gi.base,*gi.head)
+ if err!=nil||len(conflicts)>0 {
+  wait:=fmt.Sprintf("병합 대기 %s: main에 저장 안 된 파일이 겹친다: %s",first.tid,strings.Join(conflicts,", "))
+  if err!=nil{wait=fmt.Sprintf("병합 대기 %s: main 확인 실패: %v",first.tid,err)}
+  if wait!=d.landWait {d.landWait=wait;logMsg("%s",wait)}
+  return nil
+ }
+ d.landWait=""
  delete(d.gated,first.tid)
  argv:=[]string{os.Getenv("LOAFER_Q"),"--queue",first.qname,"done",first.tid,"--result","로컬 병합 main "+*gi.head}
  logMsg("로컬 병합 시작 %s (%s)",first.tid,first.qname)

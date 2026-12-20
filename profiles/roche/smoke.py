@@ -112,10 +112,13 @@ fi
         )
     for t, fn in zip(json.loads(file.read_text())["tasks"], ["first", "second"]):
         assert "shared.ts:" + fn in t["writes"], t
+    notes = main / "tools/integration/profiles/full.txt"
+    notes.write_text("uncommitted draft\n")
     try:
         sp.run(
             [bin / "merged", "run", "--once"], cwd=main, env=env, check=True, timeout=30
         )
+        assert notes.read_text() == "uncommitted draft\n"
         assert all(t["status"] == "done" for t in json.loads(file.read_text())["tasks"])
         assert all((main / t["id"]).is_file() for t in tasks)
         assert all(

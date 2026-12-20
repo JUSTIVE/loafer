@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"loafer/roche/internal/gitx"
 )
 
 // Called inside q's exclusive queue lock, before the done transition.
@@ -31,7 +33,11 @@ func landVerified(repo, id, status, branch string, writes []string) {
 		fmt.Fprintln(os.Stderr, "기준 또는 워커 커밋 변경")
 		os.Exit(4)
 	}
-	if git(repo, "status", "--porcelain", "--untracked-files=no") != "" || git(wt, "status", "--porcelain", "--untracked-files=no") != "" {
+	if conflicts, err := gitx.LandingConflicts(repo, base, head); err != nil || len(conflicts) > 0 {
+		fmt.Fprintln(os.Stderr, "main의 저장 안 된 파일과 겹침", conflicts, err)
+		os.Exit(4)
+	}
+	if git(wt, "status", "--porcelain", "--untracked-files=no") != "" {
 		fmt.Fprintln(os.Stderr, "로컬 변경 정리 대기")
 		os.Exit(4)
 	}
