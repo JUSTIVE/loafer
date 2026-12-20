@@ -80,6 +80,7 @@ type ImportedTicket implements Ticket & Node {
  importedPhase: ImportedPhase!
  closedAt: Float
  mergePosition: ImportedMergePosition
+ bounces: [Bounce!]!
  paths: [String!]!
  pathSummary: ImportedPathSummary!
  briefPreview: String
@@ -91,6 +92,7 @@ type ImportedTicket implements Ticket & Node {
  decisionRef: String
  worktree: String
 }
+type Bounce { at: Float! reason: String! }
 type ImportedPathSummary { first: String count: Int! }
 union ImportedPhase = ImportedActive | Blocked | Completed | Canceled
 enum ImportedActiveStage { queued ready arch running merging }

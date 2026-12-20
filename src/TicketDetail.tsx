@@ -26,7 +26,11 @@ export function TicketDetail({
   const lf = (id: number) => list.find((x) => x.id === id)?.code || "#" + id;
   const [log, setLog] = useState("");
   const [loading, busy] = useState(false);
-  const [full, setFull] = useState<{ brief?: string | null; paths?: readonly string[] }>();
+  const [full, setFull] = useState<{
+    brief?: string | null;
+    paths?: readonly string[];
+    bounces?: readonly { readonly at: number; readonly reason: string }[];
+  }>();
   const [detailError, setDetailError] = useState(false);
   const code = t.imported && t.id > 0 ? t.code : undefined;
   useEffect(() => {
@@ -150,6 +154,17 @@ export function TicketDetail({
         </button>
       </div>
       <h2>{rich(t.title)}</h2>
+      {!!full?.bounces?.length && (
+        <section className="bounces" aria-label="병합 튕김 이력">
+          <h4>병합에서 튕김 {full.bounces.length}번</h4>
+          {full.bounces.map(({ at, reason }) => (
+            <p key={at}>
+              <time>{new Date(at).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" })}</time>
+              <span>{reason}</span>
+            </p>
+          ))}
+        </section>
+      )}
       {code && !full && (
         detailError ? <p role="alert">티켓 상세를 불러오지 못했습니다.</p> : <p>티켓 상세 불러오는 중…</p>
       )}

@@ -327,6 +327,10 @@ export const ticketDetail = graphql`
       ... on ImportedTicket {
         paths
         brief
+        bounces {
+          at
+          reason
+        }
       }
     }
   }

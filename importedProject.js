@@ -23,6 +23,41 @@ export function recordClosures(db, merges, now) {
   db.exec(`DELETE FROM closures WHERE code NOT IN (SELECT code FROM items WHERE ${ARCHIVED})`);
 }
 
+const plain = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
+
+export function bounceReason(reason) {
+  return plain(String(reason ?? ""))
+    .replace(/^daemon: /, "")
+    .replace(/^train-gate rc=\d+: /, "")
+    .replace(/[⎯─-]{3,}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function failedTests(log) {
+  const names = plain(log)
+    .split("\n")
+    .map((line) => line.match(/^\s*FAIL\s+(?:\|?\w+\|?\s+)?(\S+\.test\.tsx?.*)$/)?.[1].trim())
+    .filter(Boolean);
+  return [...new Set(names)].slice(0, 5);
+}
+
+export function recordBounces(db, tasks, gateLog) {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS bounces(code TEXT,at INTEGER,reason TEXT NOT NULL,PRIMARY KEY(code,at))",
+  );
+  const known = db.prepare("SELECT 1 FROM bounces WHERE code=? AND at=?");
+  const insert = db.prepare("INSERT INTO bounces VALUES(?,?,?)");
+  for (const { id, merge_failures = [] } of tasks)
+    for (const [i, { ts, reason }] of merge_failures.entries()) {
+      const at = Date.parse(ts);
+      if (!Number.isFinite(at) || known.get(id, at)) continue;
+      const latest = i === merge_failures.length - 1;
+      const tests = latest ? failedTests(gateLog(id, at)) : [];
+      insert.run(id, at, [bounceReason(reason), ...tests].filter(Boolean).join("\n"));
+    }
+}
+
 export function recordStarts(db, workers, now) {
   db.exec("CREATE TABLE IF NOT EXISTS starts(code TEXT PRIMARY KEY,at INTEGER NOT NULL)");
   const started = db.prepare("INSERT OR REPLACE INTO starts VALUES(?,?)");
@@ -132,6 +167,10 @@ function ticketReader(db, key) {
         number: row.id,
         importedPhase: phase(row, () => starts().get(row.code)),
         briefPreview: row.brief?.slice(0, 240),
+        bounces: () =>
+          hasTable(db, "bounces")
+            ? db.prepare("SELECT at,reason FROM bounces WHERE code=? ORDER BY at DESC").all(row.code)
+            : [],
         closedAt: () => closures().get(row.code),
         mergePosition: () => mergePositions().get(row.id),
         paths: ownPaths,

@@ -1,5 +1,5 @@
 /**
- * @generated SignedSource<<0dc05533b9fdba21f10614d16003b234>>
+ * @generated SignedSource<<cf71115577d5be438806c0145bd8a3cb>>
  * @lightSyntaxTransform
  */
 
@@ -13,6 +13,10 @@ export type BoardDataTicketDetailQuery$variables = {
 };
 export type BoardDataTicketDetailQuery$data = {
   readonly node: {
+    readonly bounces?: ReadonlyArray<{
+      readonly at: number;
+      readonly reason: string;
+    }>;
     readonly brief?: string | null | undefined;
     readonly paths?: ReadonlyArray<string>;
   } | null | undefined;
@@ -52,6 +56,31 @@ v2 = {
       "args": null,
       "kind": "ScalarField",
       "name": "brief",
+      "storageKey": null
+    },
+    {
+      "alias": null,
+      "args": null,
+      "concreteType": "Bounce",
+      "kind": "LinkedField",
+      "name": "bounces",
+      "plural": true,
+      "selections": [
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "at",
+          "storageKey": null
+        },
+        {
+          "alias": null,
+          "args": null,
+          "kind": "ScalarField",
+          "name": "reason",
+          "storageKey": null
+        }
+      ],
       "storageKey": null
     }
   ],
@@ -116,16 +145,16 @@ return {
     ]
   },
   "params": {
-    "cacheID": "4f948248506b19e1572cf34c27a86714",
+    "cacheID": "badb85956bac05a831f2fa3c490975cf",
     "id": null,
     "metadata": {},
     "name": "BoardDataTicketDetailQuery",
     "operationKind": "query",
-    "text": "query BoardDataTicketDetailQuery(\n  $id: ID!\n) {\n  node(id: $id) {\n    __typename\n    ... on ImportedTicket {\n      paths\n      brief\n    }\n    id\n  }\n}\n"
+    "text": "query BoardDataTicketDetailQuery(\n  $id: ID!\n) {\n  node(id: $id) {\n    __typename\n    ... on ImportedTicket {\n      paths\n      brief\n      bounces {\n        at\n        reason\n      }\n    }\n    id\n  }\n}\n"
   }
 };
 })();
 
-(node as any).hash = "ac8eef35b234a0ee7f2c906136827ad6";
+(node as any).hash = "123f5bfce1b33261430d98c4ef435145";
 
 export default node;

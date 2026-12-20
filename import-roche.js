@@ -1,8 +1,8 @@
 import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
-import { openSnapshotWriter, recordClosures, recordStarts } from "./importedProject.js";
-import { readFileSync } from "node:fs";
+import { openSnapshotWriter, recordBounces, recordClosures, recordStarts } from "./importedProject.js";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 const response = await fetch("http://127.0.0.1:8765/api/state");
@@ -188,6 +188,17 @@ recordClosures(
   board.cards.filter((c) => c.merged_ts).map((c) => [c.id, c.merged_ts * 1000]),
   Date.now(),
 );
+const GATE_LOG_WINDOW = 10 * 60_000;
+const repoFile = join(root, "../repo");
+const gateLogs = existsSync(repoFile)
+  ? join(readFileSync(repoFile, "utf8").trim() + "-wt", "_logs/remote_gate")
+  : undefined;
+recordBounces(db, tasks, (code, at) => {
+  const file = gateLogs && join(gateLogs, `pmg-${code}.log`);
+  return file && existsSync(file) && Math.abs(statSync(file).mtimeMs - at) < GATE_LOG_WINDOW
+    ? readFileSync(file, "utf8")
+    : "";
+});
 recordStarts(
   db,
   (dispatch?.alive ? dispatch.workers : [])

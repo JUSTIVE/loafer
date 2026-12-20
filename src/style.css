@@ -1153,6 +1153,29 @@ button:disabled {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.bounces {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: light-dark(#ffe1e1, #4a1a1e);
+  color: light-dark(#8a1020, #ffc9cd);
+  border: 1px solid light-dark(#f2a3aa, #8f2f38);
+}
+.bounces h4 {
+  margin: 0 0 6px;
+  color: inherit;
+}
+.bounces p {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.bounces span {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .running-time {
   display: flex;
   align-items: center;

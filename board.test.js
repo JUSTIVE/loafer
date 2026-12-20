@@ -573,6 +573,21 @@ test("running tickets take the worker start, then the observed entry, and lose i
   db.close();
 });
 
+test("merge bounces keep a readable reason and the failing tests of the latest gate", async () => {
+  const { recordBounces } = await import("./importedProject.js");
+  const db = new DatabaseSync(":memory:");
+  const first = { ts: "2026-12-21T00:45:12+09:00", reason: "daemon: train-gate rc=1: FAIL m1:vitest ⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯" };
+  const second = { ts: "2026-12-21T01:02:28+09:00", reason: "daemon: 로컬 병합 rc=1: 제출 상태 오류" };
+  const log = "\x1b[41m FAIL \x1b[49m  fast  tests/a.test.ts > removes\n FAIL  fast  tests/a.test.ts > removes\nok";
+  const rows = () => db.prepare("SELECT code,reason FROM bounces ORDER BY at").all().map((r) => ({ ...r }));
+  recordBounces(db, [{ id: "W-1", merge_failures: [first] }, { id: "W-2" }], () => log);
+  const kept = { code: "W-1", reason: "FAIL m1:vitest Failed Tests 1\ntests/a.test.ts > removes" };
+  assert.deepEqual(rows(), [kept]);
+  recordBounces(db, [{ id: "W-1", merge_failures: [first, second] }], () => "");
+  assert.deepEqual(rows(), [kept, { code: "W-1", reason: "로컬 병합 rc=1: 제출 상태 오류" }]);
+  db.close();
+});
+
 test("invalid run, gate, and replacement graphs roll back atomically", () => {
   const before = read();
   const task = {
