@@ -9,7 +9,7 @@ worktree=${DISPATCH_WORKTREE:?}
 prompt="저장소 루트는 $repo 입니다. 빠진 지침과 설계 노트는 루트에서 읽고 큐 명령은 $repo/tools/queue/q 를 사용하세요. 자동 배정된 작업을 다시 시작하지 마세요.
 ${DISPATCH_PROMPT:?}"
 
-args=(exec -c 'approval_policy="never"' --ephemeral --color never)
+args=(exec --model gpt-6.3-astra -c 'approval_policy="never"' --ephemeral --color never)
 
 case "${DISPATCH_MODE:?}" in
   work)

@@ -122,7 +122,7 @@ with (old / ".q.lock").open("a") as lock:
     assert idle() == (d, m) or [s["pid"] for s in idle()] == [d["pid"], m["pid"]]
     (base / "repo").write_text(str(repo) + "\n")
     shutil.copy2(Path(__file__).with_name("profile.sh"), base / "profile.sh")
-    for worker in ("supervised-worker", "claude-worker"):
+    for worker in ("supervised-worker", "codex-worker"):
         shutil.copy2(Path(__file__).with_name(worker), base / worker)
     (base / "triage-work").mkdir(exist_ok=True)
     (base / "current").symlink_to(build)

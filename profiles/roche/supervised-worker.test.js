@@ -34,11 +34,13 @@ esac`,
   )
   replies.forEach((reply, i) => writeFileSync(at(`queue/reply-${i + 1}`), reply))
   script(
-    at("claude"),
-    `[[ "$*" == *haiku* ]] && exit 0
+    at("codex"),
+    `[[ "$*" == *gpt-6.3-astra* ]] || exit 2
+while [[ "$1" != --output-last-message && $# -gt 0 ]]; do shift; done
+out=$2
 n=$(($(cat "$Q_QUEUE_DIR/n" 2>/dev/null || echo 0) + 1)); echo $n > "$Q_QUEUE_DIR/n"
 cat > "$Q_QUEUE_DIR/prompt-$n"
-cat "$Q_QUEUE_DIR/reply-$n"
+cat "$Q_QUEUE_DIR/reply-$n" | tee "$out"
 ! /usr/bin/grep -q "hit your" "$Q_QUEUE_DIR/reply-$n"`,
   )
   script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
@@ -47,7 +49,7 @@ cat "$Q_QUEUE_DIR/reply-$n"
     ROCHE_MAIN_REPO: at("repo"),
     Q_QUEUE_DIR: at("queue"),
     ROCHE_WT_ROOT: at("wt"),
-    ROCHE_CLAUDE_BIN: at("claude"),
+    ROCHE_CODEX_BIN: at("codex"),
     ROCHE_OPENCODE_BIN: at("opencode"),
     ROCHE_SUPERVISE_ROUNDS: "2",
     DISPATCH_MODE: "work",
@@ -82,7 +84,7 @@ test("sends review notes and rejected submissions back to the implementer", { sk
 test("blocks instead of submitting when every review asks for rework", { skip }, () => {
   const t = setup({ replies: ["plan\nVERDICT: READY", "bad\nVERDICT: REWORK", "bad\nVERDICT: REWORK"] })
   assert.equal(t.run().status, 0)
-  assert.match(t.read("queue/calls"), /^block Opus/)
+  assert.match(t.read("queue/calls"), /^block Astra/)
 })
 
 test("never submits uncommitted changes", { skip }, () => {
@@ -97,8 +99,10 @@ test("never submits uncommitted changes", { skip }, () => {
 test("waits on a provider limit and keeps the plan for the retry", { skip }, () => {
   const t = setup({ replies: ["plan\nVERDICT: READY", "You've hit your weekly limit", "VERDICT: SUBMIT"] })
   assert.equal(t.run().status, 75)
+  writeFileSync(t.at("queue/work-prompt"), "preserved")
   assert.equal(t.read("queue/calls"), "")
   assert.equal(t.run().status, 0)
+  assert.equal(t.read("queue/work-prompt"), "preserved")
   assert.equal(t.read("queue/calls"), "submit\n")
 })
 
