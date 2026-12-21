@@ -6,7 +6,7 @@ import os, subprocess as sp, shutil, tempfile, sys
 here = Path(__file__).resolve().parent
 project = Path(sys.argv[1]).resolve()
 target = Path(sys.argv[2]).resolve()
-rev = "f3e0a2558ee0f4d80abc7221f16372269a08118b"
+rev = "f5e4fddf9f6f64f3b062476fda6f481823da030b"
 worktree_backup_rev = "365170d6e533922af20eb659e3191b973b054053"
 standalone_wt_rev = "54514583a272014328071174c7f0dc2064b31fd8"
 target.mkdir(parents=True, exist_ok=True)
