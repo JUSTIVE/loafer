@@ -13,7 +13,7 @@ const script = (path, body) => {
   chmodSync(path, 0o755)
 }
 
-const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.txt; git add work.txt; git commit -qm work", astra = implement, hands = "deepseek" }) => {
+const setup = ({ replies, supervisor = "claude", implement = "echo done >> work.txt; git add work.txt; git commit -qm work", astra = implement, opus = implement, hands = "deepseek" }) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "supervised-")))
   const at = (...parts) => join(root, ...parts)
   for (const dir of ["repo/tools/queue", "queue", "wt/T-1", "wt/_logs/dispatchd", "wt/_locks", "profile/triage-work"])
@@ -51,6 +51,7 @@ cat "$Q_QUEUE_DIR/reply-$n" | tee "$out"
     at("claude"),
     `[[ "$*" == *haiku* ]] && exit 0
 [[ "$*" == *"--model opus"* ]] || exit 2
+[[ "$*" != *stream-json* ]] || exec "${at("opus")}" "\${@: -1}"
 n=$(($(cat "$Q_QUEUE_DIR/n" 2>/dev/null || echo 0) + 1)); echo $n > "$Q_QUEUE_DIR/n"
 cat > "$Q_QUEUE_DIR/prompt-$n"
 cat "$Q_QUEUE_DIR/reply-$n"
@@ -60,6 +61,8 @@ cat "$Q_QUEUE_DIR/reply-$n"
   writeFileSync(at("profile/supervisor"), supervisor)
   script(at("opencode"), `echo "\${@: -1}" > "$Q_QUEUE_DIR/work-prompt"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n${implement}`)
   script(at("astra"), `echo "$1" > "$ROCHE_WT_ROOT/_logs/astra-prompt"\n${astra}`)
+  script(at("opus"), `echo "$1" > "$ROCHE_WT_ROOT/_logs/opus-prompt"
+${opus}`)
   const env = {
     ...process.env,
     ROCHE_IMPLEMENTERS: hands,
@@ -301,6 +304,37 @@ test("leaves the worktree as it was when main conflicts", { skip }, () => {
   assert.equal(t.run().status, 0)
   assert.equal(t.read("queue/state"), " M own.txt\n?? draft.txt\n")
   assert.equal(readFileSync(t.at("wt/T-1", "own.txt"), "utf8"), "own edited\n")
+})
+
+test("Opus implements and its streamed answer reaches the log", { skip }, () => {
+  const t = setup({
+    hands: "opus",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    opus: `echo '{"type":"assistant","message":{"content":[{"type":"text","text":"opus was here"},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}'
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  const result = t.run()
+  const out = result.stdout
+  assert.equal(result.status, 0, out + result.stderr)
+  assert.match(t.read("wt/_logs/opus-prompt"), /ticket body/)
+  assert.match(out, /Opus 구현 1\/2/)
+  assert.match(out, /opus was here\n\$ Bash ls/)
+  assert.match(t.read("queue/calls"), /submit/)
+})
+
+test("reviews finished work instead of waiting for a leftover background job", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    implement: "echo done >> work.txt; git add work.txt; git commit -qm work; printf '\\033[90mwaiting for 1 background job\\033[0m\\n'; sleep 60",
+  })
+  t.env.ROCHE_STALL_SECONDS = "40"
+  t.env.ROCHE_LINGER_SECONDS = "3"
+  const result = t.run()
+  const out = result.stdout
+  assert.equal(result.status, 0, out + result.stderr)
+  assert.match(out, /끝낸 것으로 봄/)
+  assert.equal(out.match(/DeepSeek 구현 1\/2/g).length, 1)
+  assert.match(t.read("queue/calls"), /submit/)
 })
 
 test("Astra implements on low effort without writing the queue", { skip }, () => {

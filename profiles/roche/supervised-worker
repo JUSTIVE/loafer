@@ -26,10 +26,12 @@ opencode=${ROCHE_OPENCODE_BIN:-$HOME/.bun/bin/opencode}
 model=${ROCHE_SUPERVISOR_MODEL:-$default_model}
 deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
 astra=${ROCHE_ASTRA_MODEL:-gpt-6.3-astra}
+opus=${ROCHE_OPUS_MODEL:-opus}
 read -ra hands <<<"${ROCHE_IMPLEMENTERS:-$(cat "$profile/implementers" 2>/dev/null || echo deepseek)}"
 rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
 budget=${ROCHE_SUPERVISE_SECONDS:-13800}
 stall=${ROCHE_STALL_SECONDS:-1200}
+linger=${ROCHE_LINGER_SECONDS:-300}
 temp_dir=$(cd "${TMPDIR:-/tmp}" && pwd -P)
 git_dir=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir) || exit 1
 run=$logs/dispatchd/$id.supervise
@@ -76,6 +78,11 @@ silent_for() {
   echo $(($(date +%s) - touched))
 }
 
+# OpenCode ends its answer with this line and then waits, forever when the job is a dev server.
+only_background_left() {
+  tail -c 200 "$1" 2>/dev/null | sed $'s/\x1b\\[[0-9;]*m//g' | awk 'NF { last = $0 } END { exit last !~ /^waiting for [0-9]+ background jobs?$/ }'
+}
+
 # Gates queue for one shared slot, often longer than the stall limit and without any log output.
 gate_under() {
   ps -Ao pid=,ppid=,command= | awk -v root="$1" '
@@ -99,6 +106,10 @@ guarded() {
     if (($(date +%s) - looked >= stall / 20)); then
       looked=$(date +%s)
       ! gate_under "$pid" || began=$looked
+    fi
+    if (($(silent_for "$watched" "$began") >= linger)) && only_background_left "$watched"; then
+      touch "$watched.lingered"
+      break
     fi
     if (($(silent_for "$watched" "$began") >= stall)); then
       touch "$watched.stalled"
@@ -170,7 +181,7 @@ opencode_crashed() {
   tail -c 4096 "$1" | /usr/bin/grep -Eqi 'UnexpectedStatus: 5[0-9][0-9]|Failed to execute statement|database is locked'
 }
 
-hand_name() { case "$1" in deepseek) echo DeepSeek ;; astra) echo Astra ;; *) echo "$1" ;; esac; }
+hand_name() { case "$1" in opus) echo Opus ;; deepseek) echo DeepSeek ;; astra) echo Astra ;; *) echo "$1" ;; esac; }
 
 # New tickets go to the implementer with the fewest tickets in progress; reworks stay with the same one.
 pick_hand() {
@@ -185,6 +196,24 @@ pick_hand() {
 ask_deepseek() {
   boxed 5400 "$HOME/.local/share/opencode" "$HOME/.cache/opencode" \
     "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$1"
+}
+
+# Progress is streamed as JSON because plain print mode stays silent until the end and looks stalled.
+ask_opus() {
+  set -o pipefail
+  boxed 5400 "$HOME/.claude" "$HOME/.claude.json" \
+    "$claude" -p --model "$opus" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
+    --no-session-persistence --output-format stream-json --verbose --disallowedTools \
+    'Bash(*queue/q submit*)' 'Bash(*queue/q block*)' 'Bash(*queue/q done*)' 'Bash(*queue/q edit*)' 'Bash(*queue/q unblock*)' \
+    'Bash(*queue/q start*)' 'Bash(*git push*)' 'Bash(*git stash*)' 'Bash(*wt.sh*)' -- "$1" |
+    jq --unbuffered -Rr '. as $line | (fromjson? // $line) |
+      if type == "string" then .
+      elif .type == "assistant" then .message.content[]? |
+        if .type == "text" then .text
+        elif .type == "tool_use" then "$ \(.name) \((.input.command // .input.file_path // "") | tostring | .[0:300])"
+        else empty end
+      elif .type == "result" and .is_error then .result // .subtype
+      else empty end'
 }
 
 # Codex has no per-command deny list, so the sandbox keeps the queue read-only and GitHub pushes go nowhere.
@@ -203,12 +232,17 @@ run_hand() {
   export OPENCODE_CONFIG_CONTENT='{"permission":{"bash":{"*":"allow","*queue/q submit*":"deny","*queue/q block*":"deny","*queue/q done*":"deny","*queue/q edit*":"deny","*queue/q unblock*":"deny","*queue/q start*":"deny","*git push*":"deny","*git stash*":"deny","*wt.sh*":"deny","grep -r*":"deny","grep -R*":"deny","grep --recursive*":"deny","grep --dereference-recursive*":"deny"}}}'
   name=$(hand_name "$hand")
   for try in 1 2 3 4 5; do
-    rm -f "$out.stalled"
+    rm -f "$out.stalled" "$out.lingered"
     "ask_$hand" "$3$resume" </dev/null > >(tee "$out") 2>&1
     rc=$?
     sleep 1
     say "$name 종료 rc=$rc"
-    if [[ -e "$out.stalled" ]]; then
+    if [[ -e "$out.lingered" ]]; then
+      rm -f "$out.lingered"
+      say "$name 답변을 마치고 남은 백그라운드 작업만 기다려 끝낸 것으로 봄"
+      rc=0
+      break
+    elif [[ -e "$out.stalled" ]]; then
       rm -f "$out.stalled"
       say "$name 로그가 ${stall}초 동안 멈춰 다시 실행"
     elif ((rc == 0 || rc == 124)) || ! opencode_crashed "$out"; then
