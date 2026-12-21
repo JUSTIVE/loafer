@@ -111,6 +111,39 @@ test("blocks instead of submitting when every review asks for rework", { skip },
   assert.match(t.read("queue/calls"), /^block Opus/)
 })
 
+const webTicket = (replies, lint) => {
+  const t = setup({
+    replies,
+    implement: "echo 'let  a' > web/a.ts; date +%N >> web/b.ts; git add web/a.ts web/b.ts; git commit -qm work",
+  })
+  mkdirSync(t.at("wt/T-1/web/node_modules/.bin"), { recursive: true })
+  mkdirSync(t.at("bin"))
+  writeFileSync(t.at("wt/T-1/.gitignore"), "node_modules\n")
+  writeFileSync(t.at("wt/T-1/web/package.json"), "{}")
+  execFileSync("git", ["add", "."], { cwd: t.at("wt/T-1") })
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "web"], { cwd: t.at("wt/T-1") })
+  execFileSync("git", ["checkout", "-qb", "wt/T-1"], { cwd: t.at("wt/T-1") })
+  script(t.at("wt/T-1/web/node_modules/.bin/oxfmt"), 'for f; do tr -s " " < "$f" > "$f.tmp"; mv "$f.tmp" "$f"; done')
+  script(t.at("bin/bun"), `[[ "$*" == "run lint" ]] || exit 0\n${lint}`)
+  t.env.PATH = `${t.at("bin")}:${t.env.PATH}`
+  return t
+}
+
+test("commits formatting before the review", { skip }, () => {
+  const t = webTicket(["plan\nVERDICT: READY", "VERDICT: SUBMIT"], "exit 0")
+  const result = t.run()
+  assert.equal(t.read("queue/calls"), "submit\n", result.stdout + result.stderr)
+  assert.equal(execFileSync("git", ["show", "HEAD:web/a.ts"], { cwd: t.at("wt/T-1"), encoding: "utf8" }), "let a\n")
+})
+
+test("returns lint errors to the implementer without spending a review", { skip }, () => {
+  const t = webTicket(["plan\nVERDICT: READY", "VERDICT: SUBMIT"], 'echo "no-enum a.ts:1"; [[ -e "$Q_QUEUE_DIR/linted" ]] && exit 0; touch "$Q_QUEUE_DIR/linted"; exit 1')
+  const result = t.run()
+  assert.equal(t.read("queue/calls"), "submit\n", result.stdout + result.stderr)
+  assert.equal(t.read("queue/n").trim(), "2")
+  assert.match(t.read("queue/work-prompt"), /review-1\.md/)
+})
+
 test("never submits uncommitted changes", { skip }, () => {
   const t = setup({
     replies: ["plan\nVERDICT: READY", "VERDICT: SUBMIT", "VERDICT: SUBMIT"],

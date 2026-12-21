@@ -293,6 +293,22 @@ fi
 still_running || finish 0
 [[ "$(verdict "$run/plan.md")" != STOP ]] || block "${boss} 감독이 계획 단계에서 중단. 사유 $run.last/plan.md"
 
+# Formatting is committed for the implementer; lint errors go back as notes before a review is spent.
+fmt_lint() {
+  [[ -f web/package.json ]] || return 0
+  local files=() file
+  while IFS= read -r -d '' file; do files+=("${file#web/}"); done < <(
+    git diff -z --name-only --diff-filter=d main...HEAD -- 'web/*.ts' 'web/*.tsx' 'web/*.js')
+  ((${#files[@]})) || return 0
+  if [[ -z "$(git status --porcelain --untracked-files=no)" ]]; then
+    (cd web && node_modules/.bin/oxfmt "${files[@]}") || return 1
+    if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+      (cd web && git commit -qm "$id: 포맷 정리" -- "${files[@]}") || return 1
+    fi
+  fi
+  (cd web && bun run lint)
+}
+
 notes=
 first=1
 while ((first < rounds)) && [[ -s "$run/review-$first.md" && -f "$run/work-$((first+1)).log" ]]; do
@@ -320,6 +336,13 @@ $ticket"
   fi
 
   still_running || finish 0
+  say "포맷·린트"
+  if ! fmt_lint >"$run/lint.log" 2>&1; then
+    tail -n 40 "$run/lint.log"
+    notes=$run/review-$round.md
+    { printf '포맷·린트가 실패해 검토하지 않았습니다. 아래 오류를 고치고 커밋하세요.\n\n'; tail -n 200 "$run/lint.log"; } >"$notes"
+    continue
+  fi
   say "${boss} 검토 $round/$rounds"
   supervisor "$run/review-$round.md" <<EOT
 당신은 로체의 구현 감독(${boss})입니다. 구현자($(hand_name "$(cat "$run/implementer" 2>/dev/null)"))가 구현한 $id 작업을 검토하고 판정하세요. 소스 파일을 직접 고치거나 커밋·제출하지 마세요.
