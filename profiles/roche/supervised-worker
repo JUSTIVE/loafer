@@ -26,7 +26,7 @@ opencode=${ROCHE_OPENCODE_BIN:-$HOME/.bun/bin/opencode}
 model=${ROCHE_SUPERVISOR_MODEL:-$default_model}
 deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
 astra=${ROCHE_ASTRA_MODEL:-gpt-6.3-astra}
-read -ra hands <<<"${ROCHE_IMPLEMENTERS:-$(cat "$profile/implementers" 2>/dev/null || echo deepseek astra)}"
+read -ra hands <<<"${ROCHE_IMPLEMENTERS:-$(cat "$profile/implementers" 2>/dev/null || echo deepseek)}"
 rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
 budget=${ROCHE_SUPERVISE_SECONDS:-13800}
 stall=${ROCHE_STALL_SECONDS:-1200}
