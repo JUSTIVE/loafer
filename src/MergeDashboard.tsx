@@ -164,10 +164,7 @@ export function MergeDashboard({
         </div>
         {d.timeline.length ? (
           <>
-            <div
-              className="run-plot"
-              style={{ height: Math.min(672, Math.max(192, d.timeline.length * 8)) }}
-            >
+            <div className="run-plot">
               {pace.plot}
               <div className="observations" style={{ height: pace.height + "%" }}>
                 {d.timeline.map((r, i) => (

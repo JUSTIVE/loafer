@@ -1983,6 +1983,7 @@ main:has(.state-strip) :is(.metrics, .machines article) {
   border-top-style: dashed;
 }
 .run-plot {
+  height: 320px;
   background-size: calc(100% / 9) 100%;
 }
 .observations {
