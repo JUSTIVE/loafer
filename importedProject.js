@@ -58,7 +58,7 @@ export function recordBounces(db, tasks, gateLog) {
     }
 }
 
-export function recordStarts(db, { workers, merges }, now) {
+export function recordStarts(db, { workers, pinned }, now) {
   db.exec("CREATE TABLE IF NOT EXISTS starts(code TEXT PRIMARY KEY,at INTEGER NOT NULL)");
   db.prepare(
     "INSERT OR REPLACE INTO starts SELECT items.code,? FROM items JOIN previous USING(code) WHERE items.stage IN ('running','merging') AND previous.stage<>items.stage",
@@ -67,10 +67,13 @@ export function recordStarts(db, { workers, merges }, now) {
     "INSERT OR REPLACE INTO starts SELECT code,? FROM items WHERE code=? AND stage='running'",
   );
   for (const [code, at] of workers) if (Number.isFinite(at)) worker.run(at, code);
+  db.prepare(
+    "DELETE FROM starts WHERE code IN (SELECT code FROM items WHERE stage='merging') AND code NOT IN (SELECT value FROM json_each(?))",
+  ).run(JSON.stringify(pinned.map(([code]) => code)));
   const merge = db.prepare(
     "INSERT INTO starts SELECT code,? FROM items WHERE code=? AND stage='merging' ON CONFLICT(code) DO UPDATE SET at=min(at,excluded.at)",
   );
-  for (const [code, at] of merges) if (Number.isFinite(at)) merge.run(at, code);
+  for (const [code, at] of pinned) merge.run(Number.isFinite(at) ? at : now, code);
   db.exec(
     "DELETE FROM starts WHERE code NOT IN (SELECT code FROM items WHERE stage IN ('running','merging'))",
   );

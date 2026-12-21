@@ -17,7 +17,7 @@ function clock(at: number, now: number) {
 
 const STAGES = {
   running: { event: "시작", suffix: "경과", label: "진행 시작" },
-  merging: { event: "시작", suffix: "경과", label: "병합 진입" },
+  merging: { event: "진입", suffix: "경과", label: "비선점 큐 진입" },
   done: { event: "완료", suffix: "전", label: "완료 시각" },
   canceled: { event: "취소", suffix: "전", label: "취소 시각" },
 } as const;
@@ -26,7 +26,7 @@ type Stage = keyof typeof STAGES;
 type Timed = {
   status: string;
   startedAt?: number;
-  queuedAt?: number;
+  gate?: { start?: number };
   closedAt?: number;
   imported?: boolean;
 };
@@ -44,7 +44,7 @@ function entered(t: Timed, stage: Stage) {
     case "running":
       return t.startedAt;
     case "merging":
-      return t.queuedAt ?? (t.imported ? t.startedAt : undefined);
+      return t.gate && (t.imported ? t.startedAt : t.gate.start);
     case "done":
     case "canceled":
       return t.closedAt;

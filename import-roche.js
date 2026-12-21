@@ -194,12 +194,6 @@ const logs = existsSync(repoFile)
   ? join(readFileSync(repoFile, "utf8").trim() + "-wt", "_logs")
   : undefined;
 const gateLogs = logs && join(logs, "remote_gate");
-function submittedAt(t) {
-  const file = logs && join(logs, "dispatchd", `${t.id}.supervise.last/submit.log`);
-  const at = file && statSync(file, { throwIfNoEntry: false })?.mtimeMs;
-  const bounced = Date.parse(t.merge_failures?.at(-1)?.ts) || 0;
-  return at > bounced ? Math.round(at) : undefined;
-}
 recordBounces(db, tasks, (code, at) => {
   const file = gateLogs && join(gateLogs, `pmg-${code}.log`);
   return file && existsSync(file) && Math.abs(statSync(file).mtimeMs - at) < GATE_LOG_WINDOW
@@ -212,10 +206,7 @@ recordStarts(
     workers: (dispatch?.alive ? dispatch.workers : [])
       .filter((w) => w.mode === "work")
       .map((w) => [w.id, Date.parse(w.started_at)]),
-    merges: [
-      ...board.cards.filter((c) => c.gate_started_ts).map((c) => [c.id, c.gate_started_ts * 1000]),
-      ...tasks.filter((t) => t.status === "merging").map((t) => [t.id, submittedAt(t)]),
-    ],
+    pinned: board.cards.filter((c) => c.gate_state).map((c) => [c.id, c.gate_started_ts * 1000]),
   },
   Date.now(),
 );

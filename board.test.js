@@ -562,21 +562,25 @@ test("running tickets take the worker start, then the observed entry, and lose i
   `);
   const starts = () =>
     Object.fromEntries(db.prepare("SELECT code,at FROM starts").all().map((r) => [r.code, r.at]));
-  recordStarts(db, { workers: [["worker", 50], ["queued", 60]], merges: [] }, 100);
+  recordStarts(db, { workers: [["worker", 50], ["queued", 60]], pinned: [] }, 100);
   assert.deepEqual(starts(), { worker: 50, manual: 100 });
   db.exec("UPDATE previous SET stage='running'");
-  recordStarts(db, { workers: [["worker", 150]], merges: [] }, 200);
+  recordStarts(db, { workers: [["worker", 150]], pinned: [] }, 200);
   assert.deepEqual(starts(), { worker: 150, manual: 100 });
   db.exec("UPDATE items SET stage='blocked' WHERE code='manual'");
-  recordStarts(db, { workers: [], merges: [] }, 300);
+  recordStarts(db, { workers: [], pinned: [] }, 300);
   assert.deepEqual(starts(), { worker: 150 });
   db.exec("UPDATE items SET stage='merging' WHERE code IN ('worker','unknown')");
   db.exec("UPDATE previous SET stage='merging' WHERE code='unknown'");
-  recordStarts(db, { workers: [["worker", 150]], merges: [["unknown", 350]] }, 400);
-  assert.deepEqual(starts(), { worker: 400, unknown: 350 });
+  recordStarts(db, { workers: [["worker", 150]], pinned: [["unknown", 350]] }, 400);
+  assert.deepEqual(starts(), { unknown: 350 });
   db.exec("UPDATE previous SET stage='merging'");
-  recordStarts(db, { workers: [], merges: [["worker", 450], ["unknown", 460]] }, 500);
-  assert.deepEqual(starts(), { worker: 400, unknown: 350 });
+  recordStarts(db, { workers: [], pinned: [["worker", 450], ["unknown", 460]] }, 500);
+  assert.deepEqual(starts(), { worker: 450, unknown: 350 });
+  recordStarts(db, { workers: [], pinned: [["worker", NaN]] }, 600);
+  assert.deepEqual(starts(), { worker: 450 });
+  recordStarts(db, { workers: [], pinned: [["unknown", NaN]] }, 700);
+  assert.deepEqual(starts(), { unknown: 700 });
   db.close();
 });
 

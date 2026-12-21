@@ -28,11 +28,12 @@ test("tells closed tickets how long ago they closed, in days when it is long", (
   ]);
 });
 
-test("counts merging from the queue entry, never from the native worker start", () => {
+test("times merging tickets only once they are in the non-preemptive queue", () => {
   const since = (t: Parameters<typeof stageTime>[0]) => stageTime(t)?.at;
   expect(since({ status: "running", startedAt: 1 })).toBe(1);
-  expect(since({ status: "merging", startedAt: 1, queuedAt: 2 })).toBe(2);
-  expect(since({ status: "merging", startedAt: 1, imported: true })).toBe(1);
+  expect(since({ status: "merging", startedAt: 1, gate: { start: 2 } })).toBe(2);
+  expect(since({ status: "merging", startedAt: 1, gate: {}, imported: true })).toBe(1);
+  expect(since({ status: "merging", startedAt: 1, imported: true })).toBeUndefined();
   expect(since({ status: "merging", startedAt: 1 })).toBeUndefined();
   expect(since({ status: "done", startedAt: 1, closedAt: 3 })).toBe(3);
   expect(since({ status: "canceled", startedAt: 1 })).toBeUndefined();
