@@ -17,7 +17,7 @@ import {
   projectKey,
   roche,
 } from "./relay";
-import { RunningTime } from "./RunningTime";
+import { activeSince, RunningTime } from "./RunningTime";
 import { TicketDetail } from "./TicketDetail";
 import { closeOnScrim } from "./scrim";
 import { Decisions, uid } from "./Decisions";
@@ -394,7 +394,8 @@ function App() {
       why = s === "blocked" ? t.error || t.blockedOn || t.wait : undefined;
     const deps = t.deps.map((id) => byId.get(id)!).filter(Boolean);
     const downstream = dependents.get(t.id!) || [];
-    const since = t.gate?.start || t.queuedAt || t.startedAt;
+    const active = activeSince(t);
+    const since = t.queuedAt || t.startedAt;
     const elapsed = since
       ? Math.max(0, Math.floor(((t.mergedAt || Date.now()) - since) / 60000))
       : 0;
@@ -455,15 +456,11 @@ function App() {
                 <dd>{t.gate.slot}</dd>
               </div>
             )}
-            {since && (
-              <div>
-                <dt>경과</dt>
-                <dd>{elapsed < 1 ? "1분 미만" : elapsed + "분"}</dd>
-              </div>
-            )}
           </dl>
         )}
-        {t.startedAt && s === "running" && <RunningTime startedAt={t.startedAt} />}
+        {active && (s === "running" || s === "merging") && (
+          <RunningTime startedAt={active} stage={s} />
+        )}
         <div className="ticket-meta">
           {t.kind === "결정" && (
             <small>

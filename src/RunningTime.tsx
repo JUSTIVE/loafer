@@ -26,14 +26,32 @@ export function runningTime(startedAt: number, now: number) {
   return `${clock(startedAt, now)} 시작 · ${elapsed(now - startedAt)} 경과`;
 }
 
-export function RunningTime({ startedAt }: { startedAt: number }) {
+type Timed = {
+  status: string;
+  startedAt?: number;
+  queuedAt?: number;
+  imported?: boolean;
+};
+
+export function activeSince(t: Timed) {
+  if (t.status === "running") return t.startedAt;
+  if (t.status === "merging") return t.queuedAt ?? (t.imported ? t.startedAt : undefined);
+}
+
+export function RunningTime({
+  startedAt,
+  stage,
+}: {
+  startedAt: number;
+  stage: "running" | "merging";
+}) {
   const [now, tick] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), MINUTE / 2);
     return () => clearInterval(timer);
   }, []);
   return (
-    <div className="running-time">
+    <div className="running-time" data-stage={stage}>
       <Clock3 />
       <span>{clock(startedAt, now)} 시작</span>
       <strong>{elapsed(now - startedAt)} 경과</strong>

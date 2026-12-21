@@ -1189,6 +1189,10 @@ button:disabled {
   font-size: 12px;
   line-height: 1.3;
 }
+.running-time[data-stage="merging"] {
+  background: light-dark(#cbb8ff, #ab8ff5);
+  color: #22104f;
+}
 .running-time svg {
   width: 13px;
   height: 13px;
