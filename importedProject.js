@@ -23,6 +23,17 @@ export function recordClosures(db, merges, now) {
   db.exec(`DELETE FROM closures WHERE code NOT IN (SELECT code FROM items WHERE ${ARCHIVED})`);
 }
 
+const list = (value) => [value || []].flat().map((ref) => ref.id || ref);
+
+export function boardStage(task, card) {
+  if (task.status === "blocked" && list(task.wait_for).length) return "queued";
+  return card?.col || task.status;
+}
+
+export const prerequisites = (task) => [
+  ...new Set([...list(task.depends_on), ...(task.status === "blocked" ? list(task.wait_for) : [])]),
+];
+
 const plain = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 
 export function bounceReason(reason) {

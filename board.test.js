@@ -528,6 +528,18 @@ test("imported history pages resolve links across pages and stay readable during
   }
 });
 
+test("tickets that only wait for other tickets sit in the queue, not in blocked", async () => {
+  const { boardStage, prerequisites } = await import("./importedProject.js");
+  const waiting = { status: "blocked", depends_on: ["W-1"], wait_for: ["W-1", "Q-2"] };
+  assert.equal(boardStage(waiting, { col: "blocked" }), "queued");
+  assert.deepEqual(prerequisites(waiting), ["W-1", "Q-2"]);
+  const needsPerson = { status: "blocked", wait_for: [] };
+  assert.equal(boardStage(needsPerson, { col: "blocked" }), "blocked");
+  assert.equal(boardStage({ status: "running", wait_for: ["W-1"] }, { col: "merging" }), "merging");
+  assert.equal(boardStage({ status: "queued" }), "queued");
+  assert.deepEqual(prerequisites({ status: "queued", wait_for: ["W-9"] }), []);
+});
+
 test("closures keep merge times, stamp unmerged transitions once, and drop reopened tickets", async () => {
   const { recordClosures } = await import("./importedProject.js");
   const { DatabaseSync } = await import("node:sqlite");

@@ -539,7 +539,7 @@ function App() {
       ready: "선행 조건 충족",
       arch: "아키텍트 승인 필요",
       running: b.services ? "동시 실행 한도 " + b.services.dispatchd.max : "작업 진행 중",
-      blocked: "외부 조건 해결 필요",
+      blocked: "사람의 결정 · 외부 조건 필요",
       merging: "검증 · 병합 대기",
       done: "최근 완료순",
       canceled: "취소 · 대체된 작업",

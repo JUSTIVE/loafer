@@ -1,7 +1,14 @@
 import { project as profile } from "./profiles/roche/project.js";
 import { saveGraph } from "./dependencyGraph.js";
 import { saveDashboard } from "./dashboard.js";
-import { openSnapshotWriter, recordBounces, recordClosures, recordStarts } from "./importedProject.js";
+import {
+  boardStage,
+  openSnapshotWriter,
+  prerequisites,
+  recordBounces,
+  recordClosures,
+  recordStarts,
+} from "./importedProject.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
@@ -164,7 +171,7 @@ for (const q of queues) {
       q.name,
       text(t.title),
       t.status,
-      c?.col || t.status,
+      boardStage(t, c),
       Number(t.priority ?? 9),
       ...[
         t.agent || t.assignee,
@@ -215,7 +222,7 @@ const edge = db.prepare("INSERT OR IGNORE INTO edges VALUES(?,?,?)");
 for (const t of tasks) {
   for (const p of [t.writes || []].flat()) path.run(ids.get(t.id), text(p));
   for (const [kind, refs] of [
-    ["dependency", t.depends_on],
+    ["dependency", prerequisites(t)],
     ["file", cards.get(t.id)?.file_deps],
   ]) {
     for (const ref of [refs || []].flat()) {
