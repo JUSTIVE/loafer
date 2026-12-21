@@ -179,7 +179,6 @@ function App() {
   const [dispatchBusy, setDispatchBusy] = useState(false);
   const [report, showReport] = useState<ReportKind>();
   const [detail, inspect] = useState<number>();
-  const [off, hide] = useState<string[]>([]);
   const [more, expandColumn] = useState<string[]>([]);
   const [focus, focusDecision] = useState<number>();
   const [expanded, expand] = useState(false);
@@ -236,7 +235,6 @@ function App() {
     focusDecision(undefined);
     showReport(undefined);
 
-    hide([]);
     view(index);
 
     search("");
@@ -284,10 +282,8 @@ function App() {
       dependents.get(id)!.push(t);
     }
   const selected = detail ? byId.get(detail) : undefined;
-  const queues = [...new Set(l.filter((t) => !area || t.area === area).map((t) => t.area))];
   const list = l.filter(
     (t) =>
-      (v < 3 || !off.includes(t.area)) &&
       (!area || t.area === area) &&
       (v !== 1 || t.kind === "결정") &&
       (t.code + " #" + t.id + " " + t.title + " " + t.area + " " + t.note)
@@ -1092,38 +1088,23 @@ function App() {
           <Decisions spec={reports.spec ?? undefined} tickets={all} show={show} initial={focus} />
         )}
         {v === 2 && reports && <Dependencies graph={reports.graph} rows={l} visible={list} show={show} />}
-        {v >= 3 && (
+        {v >= 3 && !readOnly && (
           <div className="line board-controls">
-            {queues.map((name) => (
-              <button
-                key={name}
-                aria-pressed={!off.includes(name)}
-                onClick={() =>
-                  hide(off.includes(name) ? off.filter((n) => n !== name) : [...off, name])
-                }
-              >
-                {name}
-              </button>
-            ))}
-            {!readOnly && (
-              <>
-                <button
-                  className="dispatch"
-                  disabled={!b.services?.dispatchd.online}
-                  onClick={() => toggle("dispatchd", !b.services?.dispatchd.paused)}
-                >
-                  <Bot />
-                  자동투입{" "}
-                  {b.services?.dispatchd.online
-                    ? b.services.dispatchd.paused
-                      ? "OFF"
-                      : "ON"
-                    : "오프라인"}{" "}
-                  · {running.length}/{max}
-                </button>
-                {controls}
-              </>
-            )}
+            <button
+              className="dispatch"
+              disabled={!b.services?.dispatchd.online}
+              onClick={() => toggle("dispatchd", !b.services?.dispatchd.paused)}
+            >
+              <Bot />
+              자동투입{" "}
+              {b.services?.dispatchd.online
+                ? b.services.dispatchd.paused
+                  ? "OFF"
+                  : "ON"
+                : "오프라인"}{" "}
+              · {running.length}/{max}
+            </button>
+            {controls}
           </div>
         )}
         {v >= 3 && !b.services?.dispatchd.online && running.length > 0 && (
