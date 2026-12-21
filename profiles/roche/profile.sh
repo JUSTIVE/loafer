@@ -18,7 +18,18 @@ if [[ "$1" == q && "$Q_QUEUE_DIR" == "$profile/queue" ]]; then
   export ROCHE_MQ_LOGS="${ROCHE_MQ_LOGS:-$ROCHE_WT_ROOT/_logs}"
 fi
 case "$1" in
-  q|dispatchd|merged|boardd|wt.sh) name=$1;shift;exec "$profile/current/bin/$name" "$@" ;;
+  q)
+    shift
+    adds=
+    for word in "$@"; do [[ "$word" != add ]] || adds=1; done
+    [[ -n "$adds" ]] || exec "$profile/current/bin/q" "$@"
+    # The plan step sets boundaries and tests, so new tickets skip the separate architect review.
+    out=$("$profile/current/bin/q" "$@") || { rc=$?; printf '%s\n' "$out"; exit "$rc"; }
+    printf '%s\n' "$out"
+    for id in $(/usr/bin/grep -oE '^[a-z]+ +[A-Z]+-[0-9]+' <<<"$out" | awk '{print $2}'); do
+      [[ "$out" != *"아키텍트 pending"* ]] || "$profile/current/bin/q" approve "$id" >/dev/null
+    done ;;
+  dispatchd|merged|boardd|wt.sh) name=$1;shift;exec "$profile/current/bin/$name" "$@" ;;
   limit) [[ "${2:-}" =~ ^[1-9][0-9]?$ ]] && (( $2 <= 64 )) || exit 2
     printf '%s\n' "$2" > "$ROCHE_WT_ROOT/_locks/loafer.limit.$$"
     mv "$ROCHE_WT_ROOT/_locks/loafer.limit.$$" "$ROCHE_WT_ROOT/_locks/loafer.limit" ;;

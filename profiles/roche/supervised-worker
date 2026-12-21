@@ -28,7 +28,7 @@ deepseek=${ROCHE_IMPLEMENTER_MODEL:-opencode-go/deepseek-v4.1-flash}
 astra=${ROCHE_ASTRA_MODEL:-gpt-6.3-astra}
 opus=${ROCHE_OPUS_MODEL:-opus}
 read -ra hands <<<"${ROCHE_IMPLEMENTERS:-$(cat "$profile/implementers" 2>/dev/null || echo deepseek)}"
-rounds=${ROCHE_SUPERVISE_ROUNDS:-4}
+rounds=${ROCHE_SUPERVISE_ROUNDS:-}
 budget=${ROCHE_SUPERVISE_SECONDS:-13800}
 stall=${ROCHE_STALL_SECONDS:-1200}
 linger=${ROCHE_LINGER_SECONDS:-300}
@@ -38,7 +38,10 @@ run=$logs/dispatchd/$id.supervise
 mkdir -p "$run"
 cd "$worktree" || exit 1
 
-say() { printf '\n=== %s [%s] %s\n' "$(date +%H:%M:%S)" "$id" "$*"; }
+say() {
+  printf '\n=== %s [%s] %s\n' "$(date +%H:%M:%S)" "$id" "$*"
+  [[ ! -d "$run" ]] || printf '%s\n' "$*" >"$run/stage"
+}
 
 finish() {
   rm -rf "$run.last"
@@ -153,6 +156,46 @@ ask_claude() {
     "$claude" -p --model "$model" --dangerously-skip-permissions --disallowedTools Edit Write NotebookEdit \
     --setting-sources project,local --strict-mcp-config --no-session-persistence >"$1.part" 2>"$1.trace"
 }
+
+# A ticket may name the roles that work before and after the implementation: "단계: 규칙 game-designer → 구현 → 플레이 playtest-qa".
+stage_roles() {
+  local line step seen=before
+  line=$(sed -n 's/^단계: *//p' <<<"$ticket" | head -1)
+  while IFS= read -r step; do
+    if [[ "$step" == *구현* ]]; then seen=after; continue; fi
+    [[ "$seen" != "$1" ]] || /usr/bin/grep -oE '[a-z]+(-[a-z]+)+' <<<"$step" | head -1
+  done < <(sed $'s/ *→ */\\\n/g' <<<"$line")
+}
+
+ask_role() {
+  local role_model
+  role_model=$(sed -n 's/^model: *//p' "$repo/.claude/agents/$1.md" 2>/dev/null | head -1)
+  boxed 5400 "$HOME/.claude" "$HOME/.claude.json" \
+    "$claude" -p --model "${role_model:-opus}" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
+    --no-session-persistence --disallowedTools 'Bash(*queue/q submit*)' 'Bash(*queue/q block*)' 'Bash(*queue/q done*)' \
+    'Bash(*queue/q start*)' 'Bash(*git push*)' 'Bash(*git stash*)' 'Bash(*wt.sh*)' >"$2.part" 2>"$2.trace"
+}
+
+role_step() {
+  local role=$1 out=$2 rc
+  say "단계 $role"
+  ask_role "$role" "$out"
+  rc=$?
+  if ((rc != 0)) || [[ ! -s "$out.part" ]]; then
+    cat "$out.part" >>"$out.trace" 2>/dev/null
+    limit_error "$out.trace" && provider_wait "$role"
+    block "$role 단계 실행 실패(rc=$rc). 로그 $run.last"
+  fi
+  cat "$out.part"
+  mv "$out.part" "$out"
+  still_running || finish 0
+}
+
+# Notes and playtest scripts do not change what an earlier check has already seen.
+product_diff() { git diff main...HEAD -- . ':!docs' ':!web/tests/playtest' | shasum | cut -d' ' -f1; }
+
+stacked() { "$q" show "$id" | /usr/bin/grep -q '^stacked_on:'; }
+behind_main() { ! stacked && ! git merge-base --is-ancestor main HEAD; }
 
 ask_codex() {
   local state=${CODEX_HOME:-$HOME/.codex}
@@ -281,7 +324,7 @@ implementer() {
 refresh() {
   local old parked='' state=최신
   git merge-base --is-ancestor main HEAD && return
-  ! "$q" show "$id" | /usr/bin/grep -q '^stacked_on:' || return
+  ! stacked || return
   old=$(git rev-parse HEAD)
   if [[ -n "$(git status --porcelain)" ]]; then
     git ls-files -z --modified --deleted --others --exclude-standard |
@@ -306,6 +349,22 @@ common="검색은 현재 작업 트리 안에서 필요한 경로만 bgrep으로
 
 stop_rule="선행 병합만 기다리면 $q block $id --hold --wait-for 선행ID,선행ID --on 사유 로 실제 선행 번호를 지정하고 VERDICT: STOP을 쓰세요. 사람·도구 대기에는 --wait-for를 쓰지 마세요. 진행할 수 없는 일(사용자 결정, 외부 도구, 아트 에셋 대기, 폐기된 작업)이면 직접 \`$q block $id --on \"<사유>\" --hold\` 또는 \`$q cancel $id --on \"<사유>\"\`로 정리하고 마지막 줄에 VERDICT: STOP을 쓰세요. 한 번에 끝내기 너무 큰 일이면 $q add와 approve로 작은 티켓으로 나누고 의존을 연결한 뒤 같은 방식으로 STOP 하세요."
 
+for role in $(stage_roles before); do
+  [[ ! -s "$run/stage-$role.md" ]] || continue
+  role_step "$role" "$run/stage-$role.md" <<EOT
+당신은 로체의 $role 입니다. 저장소 루트의 CLAUDE.md와 .claude/agents/$role.md를 먼저 읽으세요. $id 티켓에서 구현 앞의 당신 단계만 맡습니다. 구현 코드는 쓰지 마세요.
+$common
+앞 단계의 기록은 $run/stage-*.md 에 있습니다. 산출물은 티켓 writes 안에만 쓰고, 꼭 필요하면 \`$q edit $id --add-writes <경로,...>\`로 더하세요. 바꾼 파일은 경로를 지정해 커밋합니다. 제목은 '$id: '로 시작합니다.
+마지막 줄에 하나만 쓰세요.
+- VERDICT: DONE   다음 단계로 넘어가도 됨. 그 위에 다음 단계가 지킬 결정과 파일을 요약합니다.
+- VERDICT: STOP   사용자만 정할 수 있는 것이 있음. 그 위에 질문과 선택지를 적습니다.
+
+# 티켓 원문
+$ticket
+EOT
+  [[ "$(verdict "$run/stage-$role.md")" == DONE ]] || block "$role 단계에서 멈춤. 질문과 사유 $run.last/stage-$role.md"
+done
+
 if [[ ! -s "$run/plan.md" ]]; then
   say "${boss} 계획"
   supervisor "$run/plan.md" <<EOT
@@ -313,6 +372,9 @@ if [[ ! -s "$run/plan.md" ]]; then
 $common
 
 할 일: 아래 티켓, 설계 노트, 관련 코드와 worktree에 남은 작업(git status, git diff, main 대비 커밋)을 확인하고 구현자가 그대로 따라 할 구현 계획을 한국어로 쓰세요.
+- 따로 아키텍트 검토는 없습니다. 모듈 경계, 쓰기 범위, 시험 계획을 여기서 정합니다.
+- $logs/dispatchd/$id.arch.md 가 있으면 읽고 지금 main과 맞는 내용만 계획에 씁니다. 거기 적힌 분할은 한 번에 끝낼 수 없을 때만 합니다.
+- 앞 단계 기록 $run/stage-*.md 가 있으면 그 결정을 지킵니다. 티켓의 '단계:'에 있는 플레이 확인과 심사는 구현 뒤 스크립트가 이어서 하므로 따로 티켓을 만들지 않습니다.
 - 남은 작업이 있으면 쓸 만한지 판단하고, 이어서 할 일만 적습니다.
 - 바꿀 파일과 함수, 순서, 지켜야 할 규칙, 돌릴 시험 파일, 완료 조건을 적습니다.
 - 호출부까지(web/tools, tools/level/webline 포함) 훑어서 writes에 빠진 파일을 모두 찾고, 티켓 목적에 꼭 필요한 것은 지금 한꺼번에 \`$q edit $id --add-writes <경로,...>\`로 넣습니다. 구현 도중 하나씩 막히지 않게 하는 것이 목적입니다.
@@ -343,6 +405,8 @@ fmt_lint() {
   (cd web && bun run lint)
 }
 
+after=$(stage_roles after)
+[[ -n "$rounds" ]] || rounds=$([[ -n "$after" ]] && echo 6 || echo 4)
 notes=
 first=1
 while ((first < rounds)) && [[ -s "$run/review-$first.md" && -f "$run/work-$((first+1)).log" ]]; do
@@ -351,6 +415,8 @@ while ((first < rounds)) && [[ -s "$run/review-$first.md" && -f "$run/work-$((fi
 done
 for ((round = first; round <= rounds; round++)); do
   refresh
+  clash=
+  ! behind_main || clash=$'\n\nmain과 겹쳐 자동으로 올리지 못했습니다. 먼저 `git -c core.hooksPath=/dev/null rebase main`을 실행해 충돌을 양쪽 뜻이 모두 살게 풀고 끝까지 마치세요. main 쪽 변경을 버리지 마세요.'
   if [[ -f "$run/review-$round.md.part" && -f "$run/work-$round.log" ]] || [[ -f "$run/review-$round.md.trace" && -f "$run/work-$round.log" ]]; then
     say "기존 구현 검토 재개"
   else
@@ -361,7 +427,7 @@ for ((round = first; round <= rounds; round++)); do
 
 먼저 감독의 계획 $run/plan.md 를 읽고 그대로 구현하세요. 계획 뒤에 writes가 늘었을 수 있으니 $q show $id 의 writes를 기준으로 하고 그 밖의 파일은 고치지 마세요.${notes:+
 
-이번은 수정 차례입니다. 감독의 검토 의견 $notes 를 읽고 지적을 모두 고치세요.}
+이번은 수정 차례입니다. 감독의 검토 의견 $notes 를 읽고 지적을 모두 고치세요.}$clash
 지정한 시험과 포맷·린트·타입 검사를 통과시킨 뒤 바꾼 파일만 경로를 지정해 커밋하세요(git add -A, git commit -a 금지). 커밋 제목은 '$id: '로 시작합니다. 시험을 지우거나 약하게 만들어 통과시키지 마세요.
 끝나면 한 일, 돌린 검사와 실제 결과, 못 한 일을 한국어로 보고하세요. 막히면 추측으로 고치지 말고 막힌 이유와 필요한 파일을 보고하세요.
 
@@ -408,6 +474,39 @@ EOT
 
   if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
     printf '\n커밋되지 않은 변경이 남아 제출하지 않았습니다. 필요한 변경만 커밋하세요.\n' >>"$notes"
+    continue
+  fi
+  passed=1
+  for role in $after; do
+    seen=$(product_diff)
+    [[ "$(cat "$run/passed-$role" 2>/dev/null)" != "$seen" ]] || continue
+    role_step "$role" "$run/$role-$round.md" <<EOT
+당신은 로체의 $role 입니다. 저장소 루트의 CLAUDE.md와 .claude/agents/$role.md를 먼저 읽으세요. $id 티켓의 구현이 코드 검토를 통과했습니다. 당신 단계의 확인만 합니다. 제품 코드와 그림은 고치지 마세요.
+$common
+구현 요약은 $run/work-*.log, 앞선 확인은 $run/*-qa-*.md 와 $run/*-reviewer-*.md 에 있습니다. 실제 화면을 띄워 확인하고, 기록과 확인 대본은 티켓 writes 안에 써서 경로를 지정해 커밋합니다. 제목은 '$id: '로 시작합니다. 앞선 기록의 지적은 고쳐졌는지 먼저 봅니다.
+마지막 줄에 하나만 쓰세요.
+- VERDICT: PASS     그대로 내보내도 됨
+- VERDICT: REWORK   이 티켓 범위에서 고칠 점이 있음. 그 위에 화면 크기, 무엇이 왜 틀렸는지, 어떻게 고칠지 적습니다. 범위 밖 문제는 \`$q add\`로 따로 남기고 통과시킵니다.
+- VERDICT: STOP     사용자 결정이나 새 그림이 있어야 함
+
+# 티켓 원문
+$ticket
+EOT
+    case "$(verdict "$run/$role-$round.md")" in
+      PASS) product_diff >"$run/passed-$role" ;;
+      STOP) block "$role 단계에서 멈춤. 사유 $run.last/$role-$round.md" ;;
+      *)
+        passed=
+        { printf '\n%s 단계에서 되돌아왔습니다. 아래 지적을 고치세요.\n\n' "$role"; cat "$run/$role-$round.md"; } >>"$notes"
+        break
+        ;;
+    esac
+  done
+  [[ -n "$passed" ]] || continue
+
+  refresh
+  if behind_main; then
+    printf '\n제출 직전에 main과 겹쳤습니다. main 위로 rebase해 충돌을 양쪽 뜻이 모두 살게 푸세요.\n' >>"$notes"
     continue
   fi
   say "제출"

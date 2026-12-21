@@ -298,11 +298,12 @@ test("moves a reused worktree onto main and keeps unfinished edits", { skip }, (
   assert.equal(t.read("queue/calls"), "submit\n")
 })
 
-test("leaves the worktree as it was when main conflicts", { skip }, () => {
+test("keeps the work and never submits while main still conflicts", { skip }, () => {
   const t = setup({ replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"], implement: reportState })
   behindMain(t, "own.txt")
   assert.equal(t.run().status, 0)
-  assert.equal(t.read("queue/state"), " M own.txt\n?? draft.txt\n")
+  assert.match(t.read("queue/calls"), /^block /)
+  assert.match(t.read("queue/work-prompt"), /rebase main/)
   assert.equal(readFileSync(t.at("wt/T-1", "own.txt"), "utf8"), "own edited\n")
 })
 
@@ -335,6 +336,40 @@ test("reviews finished work instead of waiting for a leftover background job", {
   assert.match(out, /끝낸 것으로 봄/)
   assert.equal(out.match(/DeepSeek 구현 1\/2/g).length, 1)
   assert.match(t.read("queue/calls"), /submit/)
+})
+
+test("runs the rule, play and review stages inside one ticket", { skip }, () => {
+  const t = setup({
+    replies: ["rules\nVERDICT: DONE", "plan\nVERDICT: READY", "good\nVERDICT: SUBMIT", "button hidden\nVERDICT: REWORK", "good\nVERDICT: SUBMIT", "fine\nVERDICT: PASS"],
+  })
+  t.env.DISPATCH_PROMPT = "ticket body\n단계: 규칙 game-designer → 구현 → 플레이 playtest-qa"
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.equal(t.read("queue/calls"), "submit\n")
+  assert.match(t.read("queue/prompt-1"), /game-designer/)
+  assert.match(t.read("queue/prompt-4"), /playtest-qa/)
+  assert.match(t.read("wt/_logs/dispatchd/T-1.supervise.last/review-1.md"), /button hidden/)
+  assert.equal(t.read("queue/n").trim(), "6")
+})
+
+test("asks the implementer to resolve a conflict with main before submitting", { skip }, () => {
+  const t = setup({
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT", "good\nVERDICT: SUBMIT"],
+    implement: `if [[ -e "$Q_QUEUE_DIR/clashed" ]]; then
+  git -c core.hooksPath=/dev/null rebase main >/dev/null 2>&1; printf 'both\\n' > same.txt; git add same.txt; GIT_EDITOR=true git rebase --continue >/dev/null 2>&1
+else
+  touch "$Q_QUEUE_DIR/clashed"
+  tree=$(printf '100644 blob %s\\tsame.txt\\n' "$(echo theirs | git hash-object -w --stdin)" | git mktree)
+  git update-ref refs/heads/main "$(git commit-tree "$tree" -p main -m theirs)"
+  echo mine > same.txt; git add same.txt; git commit -qm mine
+fi`,
+  })
+  execFileSync("git", ["switch", "-qc", "wt/T-1"], { cwd: t.at("wt/T-1") })
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.equal(t.read("queue/calls"), "submit\n", result.stdout)
+  assert.match(t.read("queue/work-prompt"), /rebase main/)
+  assert.equal(t.read("wt/T-1/same.txt"), "both\n")
 })
 
 test("Astra implements on low effort without writing the queue", { skip }, () => {
