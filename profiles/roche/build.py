@@ -378,6 +378,13 @@ edit(
 )
 wt = "wt.sh"
 shutil.copy("integration/wt.sh", wt)
+Path(wt).write_text(Path(wt).read_text().replace("WT_MAX:-32", "WT_MAX:-48"))
+edit(
+    wt,
+    'export ROCHE_PMG_MAX="${ROCHE_MQ_PARALLEL:-4}"\n',
+    'export ROCHE_PMG_MAX="${ROCHE_MQ_PARALLEL:-4}"\n'
+    '    if [ "$SLOT" -gt "${ROCHE_REMOTE_LANES:-2}" ]; then export ROCHE_PMG_REMOTE=0 ROCHE_PMG_MAX=1; fi\n',
+)
 edit(
     wt,
     'HERE="$(cd "$(dirname "$0")" && pwd)"',
