@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test board.test.js profiles/roche/supervised-worker.test.js && vitest run src",
+    "test": "node --test board.test.js profiles/roche/profile.test.js profiles/roche/supervised-worker.test.js && vitest run src",
     "dev": "vite",
     "build": "vite build",
     "q": "node q.js",

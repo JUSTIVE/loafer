@@ -14,6 +14,9 @@ if [[ "$1" == dispatchd ]]; then
   export ROCHE_DISPATCH_CMD="${ROCHE_DISPATCH_CMD:-$profile/supervised-worker}"
   export LOAFER_TRIAGE="${LOAFER_TRIAGE:-on}"
 fi
+if [[ "$1" == q && "$Q_QUEUE_DIR" == "$profile/queue" ]]; then
+  export ROCHE_MQ_LOGS="${ROCHE_MQ_LOGS:-$ROCHE_WT_ROOT/_logs}"
+fi
 case "$1" in
   q|dispatchd|merged|boardd|wt.sh) name=$1;shift;exec "$profile/current/bin/$name" "$@" ;;
   limit) [[ "${2:-}" =~ ^[1-9][0-9]?$ ]] && (( $2 <= 64 )) || exit 2
