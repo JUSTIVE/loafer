@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { X, Pencil } from "lucide-react";
 import type { Ticket } from "./main";
 import { labels } from "../model";
-import { activeSince, runningTime } from "./RunningTime";
+import { stageRow, stageTime } from "./RunningTime";
 import { uid } from "./Decisions";
 import { fetchImportedDetails } from "./relay";
 type Row = Ticket & { id: number };
@@ -90,7 +90,7 @@ export function TicketDetail({
         );
       });
   }
-  const since = activeSince(t);
+  const time = stageTime(t);
   const ids = (a: number[] = []) => a.map((id) => lf(id)).join(" ");
   const fields = [
     ["대기 사유", t.wait],
@@ -100,7 +100,7 @@ export function TicketDetail({
     ["잠금 대기", ids(t.fileDeps)],
     ["후속 티켓", ids(list.filter((x) => x.deps.includes(t.id)).map((x) => x.id))],
     ["쓰기 범위", (full?.paths ?? t.writePaths ?? t.paths.split(",")).map((v) => v.trim()).join("\n")],
-    [t.status === "merging" ? "병합 진입" : "진행 시작", since ? runningTime(since, Date.now()) : ""],
+    time ? stageRow(time, Date.now()) : ["진행 시작", ""],
     ["담당", t.agent || (t.startedAt && !t.imported ? "Codex" : "")],
     ["로컬 브랜치", t.localBranch],
     ["병합 커밋", t.mergeCommit],
