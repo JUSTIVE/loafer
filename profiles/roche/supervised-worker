@@ -412,7 +412,7 @@ fmt_lint() {
 related_tests() {
   [[ -f web/tools/related/test_related.ts ]] || return 0
   local log=$run/tests.log failed=$run/tests-failed
-  (cd web && ROCHE_PMG_MAX=1 ROCHE_PMG_WORKERS=3 timeout --kill-after=20 1500 bun tools/gate_lock.ts -- bun tools/related/test_related.ts --base main) >"$log" 2>&1 && { rm -f "$failed"; return 0; }
+  (cd web && ROCHE_PMG_MAX=2 ROCHE_PMG_WORKERS=3 timeout --kill-after=20 1500 bun tools/gate_lock.ts -- bun tools/related/test_related.ts --base main) >"$log" 2>&1 && { rm -f "$failed"; return 0; }
   sed $'s/\x1b\\[[0-9;]*m//g' "$log" | /usr/bin/grep -E '^ *FAIL ' | sort -u >"$failed.new"
   [[ -s "$failed.new" ]] || { rm -f "$failed.new"; return 0; }
   if cmp -s "$failed.new" "$failed"; then
