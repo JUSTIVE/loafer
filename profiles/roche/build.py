@@ -170,49 +170,6 @@ edit(
     "if u.Status != StatusBlocked || s.hasSpace == nil",
     "if u.Status != StatusBlocked || s.waitsFor(u, t) || s.hasSpace == nil",
 )
-shutil.copy(here / "gate_passed.go", "internal/queue/loafer_gate_passed.go")
-shutil.copy(here / "gate_passed_test.go", "internal/queue/loafer_gate_passed_test.go")
-edit(
-    "internal/queue/queue.go",
-    "type Snapshot struct {",
-    "type Snapshot struct {\n gatePassed map[string]bool",
-)
-stack = "internal/queue/stack.go"
-edit(
-    stack,
-    "x.Status != StatusDone && x.Status != StatusMerging",
-    "x.Status != StatusDone && !s.stackable(x)",
-)
-edit(
-    stack,
-    "case StatusMerging:\n\t\t\tmergingByID[x.ID] = x",
-    "case StatusMerging:\n if !s.stackable(x) { hardBlocked = true; continue }\n mergingByID[x.ID] = x",
-)
-edit(stack, "!ok || x.Status != StatusMerging", "!ok || !s.stackable(x)")
-edit(stack, "ok && x.Status == StatusMerging {", "ok && s.stackable(x) {")
-edit(
-    "internal/queue/frontier.go",
-    "!ok || bx.Status != StatusMerging",
-    "!ok || !s.stackable(bx)",
-)
-for file, old, root_dir in (
-    ("cmd/q/main.go", "queue.NewSnapshot(qs, workspace.hasSpace)", 'localWorktree("")'),
-    ("cmd/dispatchd/daemon.go", "queue.NewSnapshot(qs, hasSpace)", "d.cfg.WtRoot"),
-    (
-        "cmd/boardd/state.go",
-        "queue.NewSnapshot(qs, e.hasWorkspace(g))",
-        "filepath.Dir(e.LogDir)",
-    ),
-):
-    edit(file, old, f"{old}.WithGatePassed(queue.GatePassedIn({root_dir}))")
-edit(
-    "cmd/q/write_run_edit.go",
-    "profile, hasProfile := wtProfiles[t.Queue]",
-    """if waiting := ds.snap.DepsAwaitingGate(t); len(waiting) > 0 && !force {
- exitMessage(fmt.Sprintf("start 거부: 선행 %s 가 아직 병합 게이트를 통과하지 못했다(U-1172). 통과한 뒤 start 하거나 --force", strings.Join(waiting, ",")))
- }
- profile, hasProfile := wtProfiles[t.Queue]""",
-)
 block("internal/queue/queue.go", "func Overlap(", "func DispatchLess(", "")
 edit(
     "internal/queue/queue.go",
