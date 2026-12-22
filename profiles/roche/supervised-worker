@@ -407,6 +407,22 @@ fmt_lint() {
   (cd web && bun run lint)
 }
 
+# The merge gate would send these failures back anyway, after a slot, a review and a rebase.
+# The same failures twice in a row are not the implementer's to fix, so the review decides.
+related_tests() {
+  [[ -f web/tools/related/test_related.ts ]] || return 0
+  local log=$run/tests.log failed=$run/tests-failed
+  (cd web && ROCHE_PMG_MAX=2 timeout --kill-after=20 1500 bun tools/gate_lock.ts -- bun tools/related/test_related.ts --base main) >"$log" 2>&1 && { rm -f "$failed"; return 0; }
+  sed $'s/\x1b\\[[0-9;]*m//g' "$log" | /usr/bin/grep -E '^ *FAIL ' | sort -u >"$failed.new"
+  [[ -s "$failed.new" ]] || { rm -f "$failed.new"; return 0; }
+  if cmp -s "$failed.new" "$failed"; then
+    rm -f "$failed.new"
+    return 0
+  fi
+  mv "$failed.new" "$failed"
+  return 1
+}
+
 after=$(stage_roles after)
 [[ -n "$rounds" ]] || rounds=$([[ -n "$after" ]] && echo 6 || echo 4)
 notes=
@@ -443,6 +459,13 @@ $ticket"
     tail -n 40 "$run/lint.log"
     notes=$run/review-$round.md
     { printf '포맷·린트가 실패해 검토하지 않았습니다. 아래 오류를 고치고 커밋하세요.\n\n'; tail -n 200 "$run/lint.log"; } >"$notes"
+    continue
+  fi
+  say "관련 시험"
+  if ! related_tests; then
+    head -n 20 "$run/tests-failed"
+    notes=$run/review-$round.md
+    { printf '병합 검사가 돌릴 관련 시험이 실패해 검토하지 않았습니다. 이 변경 때문이면 고치고 커밋하세요. 이 변경과 무관하면 근거를 보고에 적으세요. 전체 출력 %s\n\n' "$run/tests.log"; head -n 60 "$run/tests-failed"; } >"$notes"
     continue
   fi
   say "${boss} 검토 $round/$rounds"

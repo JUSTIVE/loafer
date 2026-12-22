@@ -147,6 +147,32 @@ test("returns lint errors to the implementer without spending a review", { skip 
   assert.match(t.read("queue/work-prompt"), /review-1\.md/)
 })
 
+const relatedTicket = (replies, tests) => {
+  const t = webTicket(replies, "exit 0")
+  mkdirSync(t.at("wt/T-1/web/tools/related"), { recursive: true })
+  writeFileSync(t.at("wt/T-1/web/tools/related/test_related.ts"), "")
+  execFileSync("git", ["add", "."], { cwd: t.at("wt/T-1") })
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "related"], { cwd: t.at("wt/T-1") })
+  script(t.at("bin/bun"), `[[ "$*" == *test_related.ts* ]] || exit 0\necho x >> "$Q_QUEUE_DIR/tested"\n${tests}`)
+  return t
+}
+
+test("returns failing related tests to the implementer without spending a review", { skip }, () => {
+  const t = relatedTicket(["plan\nVERDICT: READY", "VERDICT: SUBMIT"],
+    '[[ $(wc -l < "$Q_QUEUE_DIR/tested") -gt 1 ]] || { printf "\\033[31m FAIL \\033[39m a.test.ts > b\\n"; exit 1; }')
+  const result = t.run()
+  assert.equal(t.read("queue/calls"), "submit\n", result.stdout + result.stderr)
+  assert.equal(t.read("queue/n").trim(), "2")
+  assert.match(t.read("queue/work-prompt"), /review-1\.md/)
+})
+
+test("lets the review decide when the same related tests fail twice", { skip }, () => {
+  const t = relatedTicket(["plan\nVERDICT: READY", "VERDICT: SUBMIT"], 'echo " FAIL  a.test.ts > b"; exit 1')
+  const result = t.run()
+  assert.equal(t.read("queue/calls"), "submit\n", result.stdout + result.stderr)
+  assert.equal(t.read("queue/tested").trim().split("\n").length, 2)
+})
+
 test("never submits uncommitted changes", { skip }, () => {
   const t = setup({
     replies: ["plan\nVERDICT: READY", "VERDICT: SUBMIT", "VERDICT: SUBMIT"],
