@@ -283,3 +283,8 @@ export function importedProject({ key, name, database }, { open }) {
     ticket: (code) => select("WHERE items.code = ?", code)[0] ?? null,
   };
 }
+
+export const ticketPriority = (value) => {
+  if (value === "px") return -100;
+  return Number.isSafeInteger(value) ? value : 9;
+};

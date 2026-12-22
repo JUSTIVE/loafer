@@ -8,6 +8,7 @@ import {
   recordBounces,
   recordClosures,
   recordStarts,
+  ticketPriority,
 } from "./importedProject.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -172,7 +173,7 @@ for (const q of queues) {
       text(t.title),
       t.status,
       boardStage(t, c),
-      Number(t.priority ?? 9),
+      ticketPriority(t.priority),
       ...[
         t.agent || t.assignee,
         t.brief,

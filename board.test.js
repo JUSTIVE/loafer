@@ -742,3 +742,8 @@ test("Git scope verification rejects sibling and file-wide edits", () => {
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("숫자가 아닌 우선순위도 보드가 읽을 정수로 바꾼다", async () => {
+  const { ticketPriority } = await import("./importedProject.js");
+  assert.deepEqual(["px", -100, 0, "ppx", undefined, null, 1.5].map(ticketPriority), [-100, -100, 0, 9, 9, 9, 9]);
+});
