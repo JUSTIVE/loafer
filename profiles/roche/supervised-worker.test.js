@@ -416,6 +416,22 @@ echo done >> work.txt; git add work.txt; git commit -qm work`,
   assert.equal(t.read("queue/calls"), "submit\n")
 })
 
+test("keeps waiting while Opus runs a command longer than the inspected tail", { skip }, () => {
+  const t = setup({
+    hands: "opus",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    opus: `echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"echo ${"check ".repeat(60)}"}}]}}'
+sleep 9
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "40"
+  t.env.ROCHE_LINGER_SECONDS = "3"
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.doesNotMatch(result.stdout, /끝낸 것으로 봄/)
+  assert.equal(t.read("queue/calls"), "submit\n")
+})
+
 test("runs the rule, play and review stages inside one ticket", { skip }, () => {
   const t = setup({
     replies: ["rules\nVERDICT: DONE", "plan\nVERDICT: READY", "good\nVERDICT: SUBMIT", "button hidden\nVERDICT: REWORK", "good\nVERDICT: SUBMIT", "fine\nVERDICT: PASS"],

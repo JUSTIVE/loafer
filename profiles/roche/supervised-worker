@@ -84,7 +84,7 @@ silent_for() {
 # An implementer that has answered but still waits for a background job, forever when that job is a dev server.
 # OpenCode says so in its last line; Opus ends with plain text instead of a "$ tool" line.
 only_background_left() {
-  tail -c 200 "$1" 2>/dev/null | sed $'s/\x1b\\[[0-9;]*m//g' | awk -v opus="$([[ "$(cat "$run/implementer" 2>/dev/null)" == opus ]] && echo 1)" '
+  tail -n 5 "$1" 2>/dev/null | sed $'s/\x1b\\[[0-9;]*m//g' | awk -v opus="$([[ "$(cat "$run/implementer" 2>/dev/null)" == opus ]] && echo 1)" '
     NF { last = $0 } END { exit !(last ~ /^waiting for [0-9]+ background jobs?$/ || (opus && last != "" && last !~ /^\$ /)) }'
 }
 
