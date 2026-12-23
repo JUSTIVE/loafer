@@ -173,7 +173,7 @@ ask_role() {
   local role_model
   role_model=$(sed -n 's/^model: *//p' "$repo/.claude/agents/$1.md" 2>/dev/null | head -1)
   boxed 5400 "$HOME/.claude" "$HOME/.claude.json" \
-    "$claude" -p --model "${role_model:-opus}" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
+    env "${foreground[@]}" "$claude" -p --model "${role_model:-opus}" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
     --no-session-persistence --disallowedTools 'Bash(*queue/q submit*)' 'Bash(*queue/q block*)' 'Bash(*queue/q done*)' \
     'Bash(*queue/q start*)' 'Bash(*git push*)' 'Bash(*git stash*)' 'Bash(*wt.sh*)' >"$2.part" 2>"$2.trace"
 }
@@ -243,11 +243,14 @@ ask_deepseek() {
     "$opencode" run --standalone --auto --archived --title "$id" --model "$deepseek" "$1"
 }
 
+# A print-mode session never wakes up for a background command, so work left behind one is never committed.
+foreground=(CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 BASH_DEFAULT_TIMEOUT_MS=600000 BASH_MAX_TIMEOUT_MS=1080000)
+
 # Progress is streamed as JSON because plain print mode stays silent until the end and looks stalled.
 ask_opus() {
   set -o pipefail
   boxed 5400 "$HOME/.claude" "$HOME/.claude.json" \
-    "$claude" -p --model "$opus" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
+    env "${foreground[@]}" "$claude" -p --model "$opus" --dangerously-skip-permissions --setting-sources project,local --strict-mcp-config \
     --no-session-persistence --output-format stream-json --verbose --disallowedTools \
     'Bash(*queue/q submit*)' 'Bash(*queue/q block*)' 'Bash(*queue/q done*)' 'Bash(*queue/q edit*)' 'Bash(*queue/q unblock*)' \
     'Bash(*queue/q start*)' 'Bash(*git push*)' 'Bash(*git stash*)' 'Bash(*wt.sh*)' -- "$1" |
@@ -255,7 +258,7 @@ ask_opus() {
       if type == "string" then .
       elif .type == "assistant" then .message.content[]? |
         if .type == "text" then .text
-        elif .type == "tool_use" then "$ \(.name) \((.input.command // .input.file_path // "") | tostring | .[0:300])"
+        elif .type == "tool_use" then "$ \(.name) \((.input.command // .input.file_path // "") | tostring | gsub("\n"; " ") | .[0:300])"
         else empty end
       elif .type == "result" and .is_error then .result // .subtype
       else empty end'
@@ -286,7 +289,10 @@ run_hand() {
       rm -f "$out.lingered"
       say "$name 답변을 마치고 남은 백그라운드 작업만 기다려 끝낸 것으로 봄"
       rc=0
-      break
+      [[ -n "$(git status --porcelain --untracked-files=no)" ]] && ((try < 3)) || break
+      say "커밋하지 않은 변경이 남아 마무리를 이어서 실행"
+      resume=$wrap_up
+      continue
     elif [[ -e "$out.stalled" ]]; then
       rm -f "$out.stalled"
       say "$name 로그가 ${stall}초 동안 멈춰 다시 실행"
@@ -302,6 +308,8 @@ run_hand() {
 }
 
 handover=$'\n\n앞선 실행이 도중에 끊겼습니다. git status와 git diff로 남은 작업을 확인하고 이어서 하세요.'
+
+wrap_up=$'\n\n앞선 실행이 백그라운드 확인을 기다리다 끝나 변경이 커밋되지 않았습니다. 처음부터 다시 하지 말고 git status와 git diff를 보고, 남은 확인은 백그라운드로 돌리지 말고 앞에서 끝까지 기다려 마친 뒤 커밋하고 보고하세요.'
 
 implementer() {
   local first hand rc crashed= resume=

@@ -382,6 +382,40 @@ sleep 60`,
   assert.equal(t.read("queue/calls"), "submit\n")
 })
 
+test("lets Opus finish uncommitted work left behind a background job", { skip }, () => {
+  const t = setup({
+    hands: "opus",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    opus: `case "$*" in *"처음부터 다시 하지 말고"*) git commit -qm work -- work.txt; exit ;; esac
+echo done >> work.txt; git add work.txt
+echo '{"type":"assistant","message":{"content":[{"type":"text","text":"waiting for the check"}]}}'
+sleep 60`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "40"
+  t.env.ROCHE_LINGER_SECONDS = "3"
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.match(result.stdout, /마무리를 이어서 실행/)
+  assert.equal(result.stdout.match(/Opus 구현 1\/2/g).length, 1)
+  assert.equal(t.read("queue/calls"), "submit\n")
+})
+
+test("keeps waiting while Opus runs a multi-line command", { skip }, () => {
+  const t = setup({
+    hands: "opus",
+    replies: ["plan\nVERDICT: READY", "good\nVERDICT: SUBMIT"],
+    opus: `echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cd web\\nbun run lint"}}]}}'
+sleep 9
+echo done >> work.txt; git add work.txt; git commit -qm work`,
+  })
+  t.env.ROCHE_STALL_SECONDS = "40"
+  t.env.ROCHE_LINGER_SECONDS = "3"
+  const result = t.run()
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.doesNotMatch(result.stdout, /끝낸 것으로 봄/)
+  assert.equal(t.read("queue/calls"), "submit\n")
+})
+
 test("runs the rule, play and review stages inside one ticket", { skip }, () => {
   const t = setup({
     replies: ["rules\nVERDICT: DONE", "plan\nVERDICT: READY", "good\nVERDICT: SUBMIT", "button hidden\nVERDICT: REWORK", "good\nVERDICT: SUBMIT", "fine\nVERDICT: PASS"],
